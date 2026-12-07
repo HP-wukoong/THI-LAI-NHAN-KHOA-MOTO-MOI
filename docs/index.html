@@ -337,7 +337,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
       <label class="f">SĐT / người nhận<select id="tlPhone"><option value="">Tất cả</option></select></label>
       <label class="f" style="flex:1;min-width:160px">Tìm<input id="tlSearch" placeholder="CCCD / tên / SĐT"></label>
       <button class="b" id="tlRecalc" title="Tính lại lệ phí mọi đăng ký chưa thi theo quy tắc hiện hành, xem ai còn thiếu">Tính lại lệ phí tất cả…</button>
-      <button class="b p" id="tlExportForm">Xuất DS thi lại (mẫu chuẩn)</button><button class="b" id="tlExport">Xuất bảng chi tiết</button>
+      <button class="b p" id="tlExportForm">Xuất DS thi lại (mẫu chuẩn)</button><button class="b p" id="tlExportFee">Xuất DS thu phí</button><button class="b" id="tlExport">Xuất bảng chi tiết</button>
     </div>
     <div class="row" style="margin-top:10px" id="tlBulkBar">
       <span class="small muted" id="tlSelInfo">Tick ô đầu dòng để thao tác nhiều người cùng lúc.</span>
@@ -4641,8 +4641,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.15.1', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.16.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.16.0', '07/12/2026', ['Tab Đăng ký thi lại: nút “Xuất DS thu phí” — file tổng hợp tiền của đợt gồm 7 sheet: toàn bộ khoá (tổng phí phát sinh, đã thu, chưa thu), PHÚC thu (trừ A HOÀI), SH lại L+H cũ (trượt đến 25/07/2026), SH lại L+H sau 25/07/2026, SH lại H, SH lại L, A HOÀI (sheet riêng, đánh số lại). Ô phí trống tô vàng, phí chưa thu chữ đỏ.']],
   ['3.15.1', '07/12/2026', ['Quầy tra cứu: thêm ô “Ngày thi” — khi tìm theo họ tên chọn một kỳ đã nạp / đợt thi lại để chỉ hiện người thi hoặc đăng ký ở ngày đó, kèm kết quả kỳ đó (Đạt/Trượt/Vắng/ĐK thi lại/Hoãn). Gõ số CCCD đầy đủ thì bỏ qua ô này.']],
   ['3.15.0', '07/12/2026', ['Tab mới “Hoãn – Không thi – Loại”: chuyển học viên không liên lạc được / hoãn / không thi / quá hạn nộp phí / bận / loại ra khỏi đợt (từng người hoặc hàng loạt, từ Đăng ký thi lại hoặc Quầy); tiền đã nộp tự bảo lưu nguyên vẹn, khi lên đăng ký lại tool tự trừ; đưa lại đợt cũ, hoàn tiền, ghi liên hệ, tìm người quá hạn nộp phí, xuất Excel', 'Người trong tab này không tính vào số lượng đợt, DS gửi Hội đồng, nợ, tổng kết đợt cũ; tiền của họ được tính bàn giao ở đợt họ thi thật', 'Tra cứu ở Quầy hiện rõ học viên đang ở mục Hoãn – Không thi, lý do, tiền bảo lưu']],
   ['3.14.0', '28/11/2026', ['Đổi mốc 01/07/2026 → 25/07/2026: thi gần nhất trong ngày 25/07/2026 hoặc trước đó → thu thêm phí GPLX 115.000; sau 25/07/2026 → hình thức mới (chỉ phần rớt, thi tuần tự). Cài đặt cũ tự chuyển sang mốc mới', 'Nút “Tính lại lệ phí tất cả…” ở Đăng ký thi lại: xem trước ai đổi lệ phí, ai phải thu thêm / thừa, xuất Excel, áp dụng rồi lọc ngay người còn thiếu']],
@@ -7211,6 +7212,7 @@ const PAGE_HELP = {
 const HINTS = [
   ['#qGo', 'Tra cứu theo CCCD (12 số) hoặc họ tên. Máy quét QR CCCD: quét thẳng vào ô, tool tự lấy CCCD, họ tên, ngày sinh, nơi cư trú.'],
   ['#qSide h2', 'Số lượng đăng ký thi lại từng đợt, cập nhật ngay khi nhập. Thẻ viền xanh = có người nộp hôm nay. Thanh màu = giới hạn số người (xanh còn chỗ, vàng sắp đủ, đỏ đã đủ). Bấm thẻ để mở danh sách đợt đó.'],
+  ['#tlExportFee', 'File tổng hợp tiền của đợt đang lọc, 7 sheet: toàn bộ (tổng phí phát sinh, đã thu, chưa thu) · PHÚC thu (trừ A HOÀI) · SH lại L+H cũ (trượt đến hết 25/07/2026) · SH lại L+H sau 25/07/2026 · SH lại H · SH lại L · A HOÀI (sheet riêng). Ô phí trống tô vàng, phí chưa thu chữ đỏ.'],
   ['#tlExportForm', 'File danh sách thí sinh dự sát hạch theo mẫu gửi Hội đồng (A4 ngang). Có cột Ngày bảo lưu và cột Vắng: học viên có vắng tại đúng ngày ở cột “Thời gian trượt” không (Vắng LT / Vắng H / Vắng LT+H; trống = có thi) → biết tìm biên bản thi nào.'],
   ['#tlExport', 'Bảng chi tiết đầy đủ: lệ phí từng khoản, đã thu, còn nợ, kết quả đợt, vắng thi gần nhất, hạn bảo lưu.'],
   ['#tlTransfer', 'Sau khi nạp kết quả: đăng ký lại một lần tất cả người Trượt / Vắng của đợt cũ sang đợt mới. Xem trước phần thi, lệ phí, người bị bỏ qua; tiền bảo lưu tự trừ. Kiểm tra giới hạn số người của đợt mới.'],
@@ -7966,6 +7968,95 @@ $('#hoLate').onclick = () => {
 };
 PAGE_HELP.hoan = ['Nơi giữ học viên đã đăng ký nhưng không liên lạc được, hoãn thi, không thi, quá hạn nộp phí, bận, hoặc bị loại — rút khỏi đợt nhưng không xoá.', 'Tiền đã nộp được bảo lưu nguyên: khi họ lên, bấm “Đăng ký lại đợt mới” (hoặc đăng ký ở Quầy) → tool tự trừ tiền bảo lưu. Rút hẳn thì “Hoàn tiền”. Nhầm thì “Đưa lại đợt cũ”.', 'Chuyển vào từ tab Đăng ký thi lại (nút Hoãn/Không thi ở từng dòng, hoặc tick nhiều dòng → Chuyển Hoãn/Không thi…) hoặc từ Quầy. “Tìm người quá hạn nộp phí” lọc người đăng ký lâu mà chưa nộp đồng nào.', 'Người ở đây không tính số lượng đợt, không vào DS gửi Hội đồng, không tính nợ, không vào tổng kết đợt cũ. Tra cứu CCCD ở Quầy hiện rõ trạng thái, lý do, tiền bảo lưu.'];
 { const o = renderAll; renderAll = function(){ const r = o.apply(this, arguments); try { const n = S.regs.filter(x => x.hold && holdState(x) === 'wait').length, b = $('#nHoan'); if (b) { b.hidden = !n; b.textContent = n; } if ((document.querySelector('section.tab.on') || {}).id === 't-hoan') renderHoan(); } catch(e){ console.warn(e); } return r; }; }
+
+/* =====================================================================
+   DS THU PHÍ (tổng hợp tiền đợt thi lại) — 7 sheet theo mẫu DS_THI_LAI_A1m_..._THUPHI.xlsx
+   Sheet 1 = toàn bộ; các sheet sau lọc từ sheet 1 (giữ STT sheet 1, xếp theo Thời gian trượt).
+   "A HOÀI" (cột SĐT / người nhận) tách sheet riêng, đánh số lại.
+   ===================================================================== */
+const FEE_RIENG = 'A HOÀI';
+const isRieng = rec => fold(String(rec.phone || '')).replace(/\s+/g, '') === fold(FEE_RIENG).replace(/\s+/g, '');
+function feeRecs(regs){
+  const rows = regs.slice().sort((a, b) => C.viNameCmp(a.name, b.name) || a.cccd.localeCompare(b.cccd));
+  return rows.map((r, i) => { const a = allocPays(r), fail = lastFailDate(r.cccd), f = {}, red = {};
+    for (const k of ['DUYET', 'LT', 'H', 'GPLX115']) { const due = a.due[k] || 0; if (due > 0) { f[k] = due; red[k] = (a.paid[k] || 0) < due; } }
+    return { stt: i + 1, r, name: C.norm(r.name).toUpperCase(), dob: dobText(r.dob), cccd: r.cccd, fail, f, red, nd: ndLabel(r.parts), phone: r.phone || phoneOf(r.cccd) || '', bl: reservedDate(r), vang: absentAt(r.cccd, fail),
+      lh: r.parts.includes('LT') && r.parts.includes('H'), old: fail ? fail <= S.cfg.cutoff : !!r.items.GPLX115 }; });
+}
+function buildFeeSheet(recs, title, note, renumber){
+  const F = 'Times New Roman', thin = { style: 'thin', color: { rgb: '000000' } }, B = { top: thin, bottom: thin, left: thin, right: thin };
+  const YEL = { patternType: 'solid', fgColor: { rgb: 'FFFF00' } }, KEYS = ['DUYET', 'LT', 'H', 'GPLX115'], P = S.cfg.prices, k = n => money(n);
+  const aoa = [['CÔNG TY CỔ PHẦN ĐÀO TẠO VÀ DỊCH VỤ', '', '', '', note || ''], ['GIAO THÔNG VẬN TẢI BÌNH ĐỊNH'], [title], [], [], [], [],
+    ['STT', 'Họ và tên', 'Ngày tháng năm sinh', 'Số định danh', 'Thời gian trượt', `phí kiểm duyệt ${k(P.DUYET)}`, `lệ phí LT ${k(P.LT)}`, `lệ phí H ${k(P.H)}`, `Phí GPLX ${k(P.GPLX)}`, 'Nội dung SH lại', 'Số điện thoại', 'Ngày bảo lưu', 'Vắng (ngày ở cột 8)'],
+    [], [], ['(1)', '(2)', '(3)', '(4)', '(8)', '', '', '(10)', '', '(11)', '(12)', '(13)', '(14)']];
+  recs.forEach((x, i) => aoa.push([renumber ? i + 1 : x.stt, x.name, x.dob, x.cccd, x.fail, ...KEYS.map(q => x.f[q] ?? ''), x.nd, x.phone, x.bl, x.vang]));
+  const n = recs.length, first = 12, last = 11 + n, tot = last + 1;
+  const sumK = (q, onlyRed) => recs.reduce((s, x) => s + (x.f[q] && (onlyRed == null || x.red[q] === onlyRed) ? x.f[q] : 0), 0);
+  aoa.push(['', 'Tổng cộng từng khoản', '', '', '', ...KEYS.map(q => sumK(q)), '', '', '', '']);
+  aoa.push(['', 'TỔNG PHÍ PHÁT SINH', '', '', '', KEYS.reduce((s, q) => s + sumK(q), 0)]);
+  aoa.push(['', 'Đã thu', '', '', '', ...KEYS.map(q => sumK(q, false)), `= ${money(KEYS.reduce((s, q) => s + sumK(q, false), 0))} đ`]);
+  aoa.push(['', 'Chưa thu (chữ đỏ)', '', '', '', ...KEYS.map(q => sumK(q, true)), `= ${money(KEYS.reduce((s, q) => s + sumK(q, true), 0))} đ`]);
+  const ws = XLSX.utils.aoa_to_sheet(aoa), ctr = { horizontal: 'center', vertical: 'center', wrapText: true };
+  const st = (r, c, s) => { const ref = XLSX.utils.encode_cell({ r, c }); if (!ws[ref]) ws[ref] = { t: 's', v: '' }; ws[ref].s = s; return ws[ref]; };
+  const toDate = cell => { if (!cell.v) return; const [y, m, d] = String(cell.v).split('-').map(Number); if (!d) return; cell.t = 'n'; cell.v = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000); cell.z = 'dd/mm/yyyy'; };
+  for (let c = 0; c < 13; c++) {
+    st(0, c, { font: { name: F, sz: 12, bold: true }, alignment: ctr }); st(1, c, { font: { name: F, sz: 12, bold: true }, alignment: ctr }); st(2, c, { font: { name: F, sz: 16, bold: true }, alignment: ctr });
+    for (let r = 7; r <= 9; r++) st(r, c, { font: { name: F, sz: 10, bold: true }, alignment: ctr, border: B });
+    st(10, c, { font: { name: F, sz: 10 }, alignment: ctr, border: B });
+  }
+  recs.forEach((x, i) => { const r = 11 + i;
+    for (let c = 0; c < 13; c++) {
+      const cell = st(r, c, { font: { name: F, sz: c === 1 ? 13 : 11 }, alignment: { vertical: 'center', horizontal: [0, 2, 3, 4, 10, 11, 12].includes(c) ? 'center' : c >= 5 && c <= 8 ? 'right' : 'left' }, border: B });
+      if (c === 2 || c === 3 || c === 10) { cell.t = 's'; cell.v = String(cell.v ?? ''); }
+      if (c === 4 || c === 11) toDate(cell);
+      if (c === 12 && /^Vắng/.test(cell.v || '')) cell.s.font = { name: F, sz: 11, bold: true, color: { rgb: 'C00000' } };
+      if (c >= 5 && c <= 8) { const q = KEYS[c - 5];
+        if (cell.v === '' || cell.v == null) { cell.t = 's'; cell.v = ''; cell.s.fill = YEL; }
+        else { cell.t = 'n'; cell.z = '#,##0'; if (x.red[q]) cell.s.font = { name: F, sz: 11, bold: true, color: { rgb: 'FF0000' } }; } }
+      if ((c === 9 || c === 10) && !String(cell.v ?? '').trim()) cell.s.fill = YEL;
+    } });
+  const col = c => XLSX.utils.encode_col(c);
+  for (let c = 0; c < 13; c++) for (let r = tot - 1; r <= tot + 2; r++) {
+    const cell = st(r, c, { font: { name: F, sz: 11, bold: true, color: r === tot + 2 && c >= 5 ? { rgb: 'FF0000' } : undefined }, alignment: { vertical: 'center', horizontal: c >= 5 && c <= 8 ? 'right' : 'left' }, border: c >= 1 && c <= 8 ? B : undefined });
+    if (c >= 5 && c <= 8 && typeof cell.v === 'number') cell.z = '#,##0';
+  }
+  if (n) { for (let c = 5; c <= 8; c++) { const ref = col(c) + (tot); ws[ref].f = `SUM(${col(c)}${first}:${col(c)}${last})`; } ws['F' + (tot + 1)].f = `SUM(F${tot}:I${tot})`; }
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 3 } }, { s: { r: 0, c: 4 }, e: { r: 0, c: 12 } }, { s: { r: 1, c: 0 }, e: { r: 1, c: 3 } }, { s: { r: 1, c: 4 }, e: { r: 1, c: 12 } }, { s: { r: 2, c: 0 }, e: { r: 2, c: 12 } },
+    ...Array.from({ length: 13 }, (_, c) => ({ s: { r: 7, c }, e: { r: 9, c } })), { s: { r: tot, c: 5 }, e: { r: tot, c: 8 } }];
+  ws['!cols'] = [6.3, 32.9, 12.3, 14.3, 11.3, 10.5, 10.5, 11.9, 11, 11.3, 13.3, 12.3, 13.9].map(wch => ({ wch }));
+  ws['!rows'] = [{ hpt: 18 }, { hpt: 18 }, { hpt: 26 }, { hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }, { hpt: 26 }, { hpt: 26 }, { hpt: 26 }, { hpt: 18 }, ...recs.map(() => ({ hpt: 19 })), { hpt: 20 }, { hpt: 20 }, { hpt: 20 }, { hpt: 20 }];
+  if (n) ws['!autofilter'] = { ref: `A11:M${last}` };
+  ws['!margins'] = { left: 0.35, right: 0.35, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
+  ws['!ref'] = `A1:M${tot + 3}`;
+  return ws;
+}
+function exportFeeBook(){
+  const regs = tlRows.filter(x => !x.r.cancelled && !x.r.hold).map(x => x.r);
+  if (!regs.length) return toast('Danh sách đang lọc không có ai để xuất');
+  const dots = [...new Set(regs.map(r => r.examDate))], dd = dots.length === 1 && dots[0] ? dots[0].split('-').reverse().join('-') : todayISO();
+  const go = () => {
+    const all = feeRecs(regs), byFail = (a, b) => (a.fail || '').localeCompare(b.fail || '') || a.stt - b.stt;
+    const phuc = all.filter(x => !isRieng(x)).sort(byFail), rieng = all.filter(isRieng).sort((a, b) => (a.fail || '').localeCompare(b.fail || '') || a.stt - b.stt);
+    const cut = fd(S.cfg.cutoff), cutU = S.cfg.cutoff.split('-').reverse().join('_');
+    const lhOld = phuc.filter(x => x.lh && x.old), lhNew = phuc.filter(x => x.lh && !x.old), onlyH = phuc.filter(x => x.r.parts.length === 1 && x.r.parts[0] === 'H'), onlyL = phuc.filter(x => x.r.parts.length === 1 && x.r.parts[0] === 'LT');
+    const sum = L => money(L.reduce((s, x) => s + Object.values(x.f).reduce((a, b) => a + b, 0), 0)) + ' đ';
+    const sheets = [
+      [`A1m_${dd} (${all.length})`, all, 'DANH SÁCH THÍ SINH THI LẠI', `Đợt ${dots.map(fd).join(', ')} · ${all.length} thí sinh · phát sinh ${sum(all)}`, false],
+      [`PHÚC thu (${phuc.length})`, phuc, 'DANH SÁCH THÍ SINH TL', `${phuc.length} thí sinh (trừ ${FEE_RIENG}) · ${sum(phuc)}`, false],
+      [`SH lại L+H cũ (${lhOld.length})`, lhOld, 'DANH SÁCH THÍ SINH SH lại L+H Cũ', `${lhOld.length} · trượt đến hết ${cut} (thu đủ, có GPLX 115.000)`, false],
+      [`SH lại L+H sau ${cutU} (${lhNew.length})`, lhNew, 'DANH SÁCH THÍ SINH SH lại L+H', `${lhNew.length}    - sau ${cut} (thu lại LT)`, false],
+      [`SH lại H (${onlyH.length})`, onlyH, 'DANH SÁCH THÍ SINH SH lại H', `${onlyH.length}`, false],
+      [`SH lại L (${onlyL.length})`, onlyL, 'DANH SÁCH THÍ SINH SH lại L', `${onlyL.length}`, false],
+      [`${FEE_RIENG} (${rieng.length})`, rieng, 'DANH SÁCH THÍ SINH DỰ SÁT HẠCH', `${rieng.length} thí sinh · ${sum(rieng)}`, true]];
+    const wb = XLSX.utils.book_new(); sheets.forEach(([nm, L, t, note, ren]) => XLSX.utils.book_append_sheet(wb, buildFeeSheet(L, t, note, ren), nm.slice(0, 31)));
+    writeXlsxPrint(wb, `DS_THI_LAI_A1m_${dd}_THUPHI.xlsx`, null, sheets.map(() => ({ titles: '$8:$11' })));
+    const red = all.reduce((s, x) => s + Object.keys(x.f).reduce((a, q) => a + (x.red[q] ? x.f[q] : 0), 0), 0);
+    toast(`Đã xuất ${all.length} thí sinh · phát sinh ${sum(all)}${red ? ' · chưa thu ' + money(red) + ' đ' : ''}`);
+  };
+  if (dots.length > 1) return dialog(`<h2>Danh sách gồm ${dots.length} đợt</h2><p>${dots.map(d => esc(dotLabel(d))).join('<br>')}</p><p class="small muted">Thường mỗi đợt xuất một file. Chọn đợt ở ô “Đợt thi” rồi xuất lại, hoặc xuất chung.</p>`, go, 'Vẫn xuất chung');
+  go();
+}
+$('#tlExportFee').onclick = () => exportFeeBook();
 
 /* ---------------- KHOÁ THAO TÁC NHẠY CẢM ---------------- */
 for (const [k, label, role] of [['delReg','Xoá đăng ký','quanly'], ['delPay','Xoá khoản thu','quanly'], ['refundDlg','Hoàn tiền / giảm phải thu','ketoan'], ['delRut','Xoá bản ghi rút hồ sơ','quanly'], ['purgeTrash','Xoá vĩnh viễn','quanly'], ['restoreTrash','Khôi phục từ thùng rác','ketoan']]) {

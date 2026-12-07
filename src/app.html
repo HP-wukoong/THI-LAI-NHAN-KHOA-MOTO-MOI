@@ -337,7 +337,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
       <label class="f">SĐT / người nhận<select id="tlPhone"><option value="">Tất cả</option></select></label>
       <label class="f" style="flex:1;min-width:160px">Tìm<input id="tlSearch" placeholder="CCCD / tên / SĐT"></label>
       <button class="b" id="tlRecalc" title="Tính lại lệ phí mọi đăng ký chưa thi theo quy tắc hiện hành, xem ai còn thiếu">Tính lại lệ phí tất cả…</button>
-      <button class="b p" id="tlExportForm">Xuất DS thi lại (mẫu chuẩn)</button><button class="b" id="tlExport">Xuất bảng chi tiết</button>
+      <button class="b p" id="tlExportForm">Xuất DS thi lại (mẫu chuẩn)</button><button class="b p" id="tlExportFee">Xuất DS thu phí</button><button class="b" id="tlExport">Xuất bảng chi tiết</button>
     </div>
     <div class="row" style="margin-top:10px" id="tlBulkBar">
       <span class="small muted" id="tlSelInfo">Tick ô đầu dòng để thao tác nhiều người cùng lúc.</span>
@@ -1394,8 +1394,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.15.1', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.16.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.16.0', '07/12/2026', ['Tab Đăng ký thi lại: nút “Xuất DS thu phí” — file tổng hợp tiền của đợt gồm 7 sheet: toàn bộ khoá (tổng phí phát sinh, đã thu, chưa thu), PHÚC thu (trừ A HOÀI), SH lại L+H cũ (trượt đến 25/07/2026), SH lại L+H sau 25/07/2026, SH lại H, SH lại L, A HOÀI (sheet riêng, đánh số lại). Ô phí trống tô vàng, phí chưa thu chữ đỏ.']],
   ['3.15.1', '07/12/2026', ['Quầy tra cứu: thêm ô “Ngày thi” — khi tìm theo họ tên chọn một kỳ đã nạp / đợt thi lại để chỉ hiện người thi hoặc đăng ký ở ngày đó, kèm kết quả kỳ đó (Đạt/Trượt/Vắng/ĐK thi lại/Hoãn). Gõ số CCCD đầy đủ thì bỏ qua ô này.']],
   ['3.15.0', '07/12/2026', ['Tab mới “Hoãn – Không thi – Loại”: chuyển học viên không liên lạc được / hoãn / không thi / quá hạn nộp phí / bận / loại ra khỏi đợt (từng người hoặc hàng loạt, từ Đăng ký thi lại hoặc Quầy); tiền đã nộp tự bảo lưu nguyên vẹn, khi lên đăng ký lại tool tự trừ; đưa lại đợt cũ, hoàn tiền, ghi liên hệ, tìm người quá hạn nộp phí, xuất Excel', 'Người trong tab này không tính vào số lượng đợt, DS gửi Hội đồng, nợ, tổng kết đợt cũ; tiền của họ được tính bàn giao ở đợt họ thi thật', 'Tra cứu ở Quầy hiện rõ học viên đang ở mục Hoãn – Không thi, lý do, tiền bảo lưu']],
   ['3.14.0', '28/11/2026', ['Đổi mốc 01/07/2026 → 25/07/2026: thi gần nhất trong ngày 25/07/2026 hoặc trước đó → thu thêm phí GPLX 115.000; sau 25/07/2026 → hình thức mới (chỉ phần rớt, thi tuần tự). Cài đặt cũ tự chuyển sang mốc mới', 'Nút “Tính lại lệ phí tất cả…” ở Đăng ký thi lại: xem trước ai đổi lệ phí, ai phải thu thêm / thừa, xuất Excel, áp dụng rồi lọc ngay người còn thiếu']],
