@@ -533,7 +533,7 @@ const PAGE_HELP = {
 const HINTS = [
   ['#qGo', 'Tra cứu theo CCCD (12 số) hoặc họ tên. Máy quét QR CCCD: quét thẳng vào ô, tool tự lấy CCCD, họ tên, ngày sinh, nơi cư trú.'],
   ['#qSide h2', 'Số lượng đăng ký thi lại từng đợt, cập nhật ngay khi nhập. Thẻ viền xanh = có người nộp hôm nay. Thanh màu = giới hạn số người (xanh còn chỗ, vàng sắp đủ, đỏ đã đủ). Bấm thẻ để mở danh sách đợt đó.'],
-  ['#tlExportFee', 'File tổng hợp tiền của đợt đang lọc, 7 sheet: toàn bộ (tổng phí phát sinh, đã thu, chưa thu) · PHÚC thu (trừ A HOÀI) · SH lại L+H cũ (trượt đến hết 25/07/2026) · SH lại L+H sau 25/07/2026 · SH lại H · SH lại L · A HOÀI (sheet riêng). Ô phí trống tô vàng, phí chưa thu chữ đỏ.'],
+  ['#tlExportFee', 'File tổng hợp tiền của đợt đang lọc, 7 sheet: toàn bộ (tổng phí phát sinh, đã thu, chưa thu) · PHÚC thu (trừ ai có chữ A HOÀI ở cột SĐT) · SH lại L+H cũ (thi trước 01/07/2026 + 2 kỳ 02/07, 25/07) · SH lại L+H sau (từ 01/07/2026, trừ 2 kỳ đó) · SH lại H · SH lại L · A HOÀI (sheet riêng). Ô phí trống tô vàng, phí chưa thu chữ đỏ.'],
   ['#tlExportForm', 'File danh sách thí sinh dự sát hạch theo mẫu gửi Hội đồng (A4 ngang). Có cột Ngày bảo lưu và cột Vắng: học viên có vắng tại đúng ngày ở cột “Thời gian trượt” không (Vắng LT / Vắng H / Vắng LT+H; trống = có thi) → biết tìm biên bản thi nào.'],
   ['#tlExport', 'Bảng chi tiết đầy đủ: lệ phí từng khoản, đã thu, còn nợ, kết quả đợt, vắng thi gần nhất, hạn bảo lưu.'],
   ['#tlTransfer', 'Sau khi nạp kết quả: đăng ký lại một lần tất cả người Trượt / Vắng của đợt cũ sang đợt mới. Xem trước phần thi, lệ phí, người bị bỏ qua; tiền bảo lưu tự trừ. Kiểm tra giới hạn số người của đợt mới.'],
@@ -1296,13 +1296,16 @@ PAGE_HELP.hoan = ['Nơi giữ học viên đã đăng ký nhưng không liên l�
    "A HOÀI" (cột SĐT / người nhận) tách sheet riêng, đánh số lại.
    ===================================================================== */
 const FEE_RIENG = 'A HOÀI';
-const isRieng = rec => fold(String(rec.phone || '')).replace(/\s+/g, '') === fold(FEE_RIENG).replace(/\s+/g, '');
+const isRieng = rec => fold(String(rec.phone || '')).replace(/\s+/g, '').includes(fold(FEE_RIENG).replace(/\s+/g, ''));   // có chữ "A HOÀI" là tính (vd "A HOÀI ( LỖI TB XE)")
+/* L+H cũ: trượt trước 01/07/2026, hoặc đúng 2 kỳ 02/07/2026 và 25/07/2026. Còn lại (từ 01/07/2026) là mới */
+const FEE_NEW_FROM = '2026-07-01', FEE_OLD_EXTRA = ['2026-07-02', '2026-07-25'];
+const feeOld = (fail, r) => fail ? (fail < FEE_NEW_FROM || FEE_OLD_EXTRA.includes(fail)) : !!r.items.GPLX115;
 function feeRecs(regs){
   const rows = regs.slice().sort((a, b) => C.viNameCmp(a.name, b.name) || a.cccd.localeCompare(b.cccd));
   return rows.map((r, i) => { const a = allocPays(r), fail = lastFailDate(r.cccd), f = {}, red = {};
     for (const k of ['DUYET', 'LT', 'H', 'GPLX115']) { const due = a.due[k] || 0; if (due > 0) { f[k] = due; red[k] = (a.paid[k] || 0) < due; } }
     return { stt: i + 1, r, name: C.norm(r.name).toUpperCase(), dob: dobText(r.dob), cccd: r.cccd, fail, f, red, nd: ndLabel(r.parts), phone: r.phone || phoneOf(r.cccd) || '', bl: reservedDate(r), vang: absentAt(r.cccd, fail),
-      lh: r.parts.includes('LT') && r.parts.includes('H'), old: fail ? fail <= S.cfg.cutoff : !!r.items.GPLX115 }; });
+      lh: r.parts.includes('LT') && r.parts.includes('H'), old: feeOld(fail, r) }; });
 }
 function buildFeeSheet(recs, title, note, renumber){
   const F = 'Times New Roman', thin = { style: 'thin', color: { rgb: '000000' } }, B = { top: thin, bottom: thin, left: thin, right: thin };
@@ -1364,8 +1367,8 @@ function exportFeeBook(){
     const sheets = [
       [`A1m_${dd} (${all.length})`, all, 'DANH SÁCH THÍ SINH THI LẠI', `Đợt ${dots.map(fd).join(', ')} · ${all.length} thí sinh · phát sinh ${sum(all)}`, false],
       [`PHÚC thu (${phuc.length})`, phuc, 'DANH SÁCH THÍ SINH TL', `${phuc.length} thí sinh (trừ ${FEE_RIENG}) · ${sum(phuc)}`, false],
-      [`SH lại L+H cũ (${lhOld.length})`, lhOld, 'DANH SÁCH THÍ SINH SH lại L+H Cũ', `${lhOld.length} · trượt đến hết ${cut} (thu đủ, có GPLX 115.000)`, false],
-      [`SH lại L+H sau ${cutU} (${lhNew.length})`, lhNew, 'DANH SÁCH THÍ SINH SH lại L+H', `${lhNew.length}    - sau ${cut} (thu lại LT)`, false],
+      [`SH lại L+H cũ (${lhOld.length})`, lhOld, 'DANH SÁCH THÍ SINH SH lại L+H Cũ', `${lhOld.length} · thi trước 01/07/2026 + 2 kỳ 02/07/2026, 25/07/2026`, false],
+      [`SH lại L+H sau ${cutU} (${lhNew.length})`, lhNew, 'DANH SÁCH THÍ SINH SH lại L+H', `${lhNew.length}    - từ 01/07/2026 (trừ kỳ 02/07, 25/07) (thu lại LT)`, false],
       [`SH lại H (${onlyH.length})`, onlyH, 'DANH SÁCH THÍ SINH SH lại H', `${onlyH.length}`, false],
       [`SH lại L (${onlyL.length})`, onlyL, 'DANH SÁCH THÍ SINH SH lại L', `${onlyL.length}`, false],
       [`${FEE_RIENG} (${rieng.length})`, rieng, 'DANH SÁCH THÍ SINH DỰ SÁT HẠCH', `${rieng.length} thí sinh · ${sum(rieng)}`, true]];
