@@ -37,7 +37,7 @@ function allocPays(r){
   let adj = r.adjust || 0; for (const k of keys.slice().reverse()) { const d = Math.min(adj, due[k]); due[k] -= d; adj -= d; }
   let pool = 0;
   for (const p of S.pays) { if (p.regId !== r.id) continue;
-    if (p.item && due[p.item] != null && p.amount > 0) { const a = Math.min(p.amount, due[p.item] - paid[p.item]); paid[p.item] += a; if (p.method === 'BL') bl[p.item] += a; pool += p.amount - a; } else pool += p.amount; }
+    if (p.item && due[p.item] != null && p.amount > 0) { const a = Math.min(p.amount, due[p.item] - paid[p.item]); paid[p.item] += a; if (p.method === 'BL' && !holdCredit(p.creditId)) bl[p.item] += a; pool += p.amount - a; } else pool += p.amount; }
   for (const k of keys) { const a = Math.max(0, Math.min(pool, due[k] - paid[k])); paid[k] += a; pool -= a; }
   return { keys, due, paid, bl, extra: Math.max(0, pool) };
 }
@@ -455,7 +455,7 @@ let qsPrev = null;
 function renderQSide(){
   const el = $('#qSide'); if (!el) return;
   const t = todayISO(), by = new Map();
-  for (const r of S.regs) { if (r.cancelled || !r.examDate) continue;
+  for (const r of S.regs) { if (r.cancelled || r.hold || !r.examDate) continue;
     const o = by.get(r.examDate) || { d: r.examDate, n: 0, LT: 0, H: 0, LH: 0, moi: 0, today: 0, last: '', owe: 0 }; by.set(r.examDate, o);
     if (r.kind === 'moi') o.moi++; else { o.n++; const lt = r.parts.includes('LT'), h = r.parts.includes('H'); if (lt && h) o.LH++; else if (lt) o.LT++; else if (h) o.H++; }
     const at = r.createdAt || r.regDate || ''; if (at > o.last) o.last = at; if ((r.regDate || '') === t || at.slice(0, 10) === t) o.today++;
@@ -488,7 +488,7 @@ $('#qSide').addEventListener('click', e => { const c = e.target.closest('[data-q
    Đợt có điền giới hạn: nhắc khi còn ≤ "nhắc khi còn" chỗ, chặn nhập thêm khi đủ. Không điền = không giới hạn. */
 function capOf(d){
   const o = dotOf(d), lim = o && +o.limit > 0 ? +o.limit : 0, warn = o && o.warnAt != null ? +o.warnAt : 10;
-  const n = S.regs.filter(r => r.kind === 'lai' && !r.cancelled && r.examDate === d).length;
+  const n = S.regs.filter(r => r.kind === 'lai' && !r.cancelled && !r.hold && r.examDate === d).length;
   return { lim, n, warn, left: lim ? Math.max(0, lim - n) : Infinity, full: !!lim && n >= lim, near: !!lim && n < lim && lim - n <= warn };
 }
 function capBlock(d, add){
@@ -1191,3 +1191,100 @@ window.recalcAllDlg = () => {
 $('#tlRecalc').onclick = () => recalcAllDlg();
 /* Vừa đổi mốc 25/07/2026: nhắc tính lại một lần */
 setTimeout(() => { try { if (S.cfg.mocV2Pending && H.people.size && recalcPlan().length) toast('Mốc phí GPLX đã đổi sang 25/07/2026 — bấm “Tính lại lệ phí tất cả…” ở tab Đăng ký thi lại để xem ai cần thu thêm', 8000); } catch(e){} }, 3000);
+
+/* =====================================================================
+   HOÃN – KHÔNG THI – LOẠI
+   Đăng ký bị rút khỏi đợt (r.hold) nhưng KHÔNG xoá: tiền đã nộp chuyển thành khoản bảo lưu (credit fromHold),
+   đăng ký lại đợt sau thì tự trừ. Tiền này chưa bàn giao ở đợt cũ → khi trừ vào đợt mới được tính là tiền thu của đợt mới.
+   ===================================================================== */
+const HOLD_T = { lienlac: 'Không liên lạc được', hoan: 'Hoãn thi', khongthi: 'Không thi', quahan: 'Quá hạn nộp phí', ban: 'Bận, không tham gia', loai: 'Loại (lý do khác)' };
+const holdCredit = cid => { if (!cid) return false; const c = (S.credits || []).find(x => x.id === cid); return !!(c && c.fromHold); };
+const holdCreditsOf = r => (S.credits || []).filter(c => c.fromHold && c.fromReg === r.id);
+function holdState(r){ if (!r.hold) return ''; if (r.hold.resolved) return 'back';
+  const cs = holdCreditsOf(r); if (cs.length && cs.every(c => c.status === 'refunded' || c.status === 'void')) return 'refund'; return 'wait'; }
+const HOLD_ST = { wait: 'Đang chờ', back: 'Đã đăng ký lại', refund: 'Đã hoàn tiền' };
+/* Người đăng ký lại đợt mới → đánh dấu khoản hoãn cũ là đã giải quyết */
+function holdResolve(nr){ if (!nr || nr.kind !== 'lai') return; for (const r of S.regs) if (r !== nr && r.hold && !r.hold.resolved && r.cccd === nr.cccd) { r.hold.resolved = { at: nowISO(), regId: nr.id, examDate: nr.examDate, by: curUser() || '' }; logA('Đăng ký lại sau khi hoãn', r.cccd, r.name, `${HOLD_T[r.hold.type]} (đợt ${fd(r.hold.prevExam)}) → đợt ${fd(nr.examDate)}`); } }
+function holdRegs(ids, type, note, date){
+  let n = 0, money0 = 0; const skip = [];
+  for (const id of ids) { const r = S.regs.find(x => x.id === id);
+    if (!r || r.kind !== 'lai' || r.cancelled) { skip.push(r ? r.name + ': đã huỷ' : id); continue; }
+    if (r.hold) { skip.push(r.name + ': đã ở mục Hoãn'); continue; }
+    if (examOutcome(r).k !== 'wait') { skip.push(r.name + ': đợt đã có kết quả'); continue; }
+    const al = allocPays(r), cash = {}, blI = {};
+    for (const k of al.keys) { const c = (al.paid[k] || 0) - (al.bl[k] || 0); if (c > 0) cash[k] = c; if (al.bl[k] > 0) blI[k] = al.bl[k]; }
+    const base = { cccd: r.cccd, name: r.name, fromReg: r.id, fromExam: r.examDate, uses: [], status: 'open', rule: 2, manual: true, createdAt: nowISO(), by: curUser() || '' };
+    if (Object.keys(cash).length) S.credits.push(Object.assign({ id: 'crh_' + r.id, items: cash, fromHold: true, reason: HOLD_T[type] + ' — tiền đã nộp, chưa bàn giao' }, base));
+    if (Object.keys(blI).length) S.credits.push(Object.assign({ id: 'crhb_' + r.id, items: blI, reason: HOLD_T[type] + ' — tiền bảo lưu chuyển tiếp' }, base));
+    r.hold = { type, note: note || '', at: date || todayISO(), by: curUser() || '', prevExam: r.examDate, paid: regTotals(r).paid };
+    money0 += regTotals(r).paid; n++;
+    logA('Chuyển Hoãn – Không thi', r.cccd, r.name, `${HOLD_T[type]} · đợt ${fd(r.examDate)}${note ? ' · ' + note : ''}${regTotals(r).paid ? ' · bảo lưu ' + money(regTotals(r).paid) : ''}`);
+  }
+  return { n, money0, skip };
+}
+window.holdDlg = ids => { const regs = ids.map(id => S.regs.find(r => r.id === id)).filter(Boolean); if (!regs.length) return toast('Chưa chọn ai');
+  const ok = regs.filter(r => r.kind === 'lai' && !r.cancelled && !r.hold && examOutcome(r).k === 'wait'), paid = ok.reduce((a, r) => a + regTotals(r).paid, 0);
+  if (!ok.length) return blockMsg('Không chuyển được', '<p>Các đăng ký đã chọn đã huỷ, đã ở mục Hoãn, hoặc đợt đã có kết quả thi.</p>');
+  dialog(`<h2>Chuyển sang Hoãn – Không thi – Loại</h2><p class="small">${ok.length === 1 ? `<b>${esc(ok[0].name)}</b> · ${esc(partsLbl(ok[0]))} · đợt ${fd(ok[0].examDate)}` : `<b>${ok.length}</b> học viên`}${regs.length > ok.length ? ` (bỏ qua ${regs.length - ok.length} dòng không hợp lệ)` : ''}</p>
+    <div class="row"><label class="f">Lý do<select id="hoT">${Object.entries(HOLD_T).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label><label class="f">Ngày<input type="date" id="hoD" value="${todayISO()}"></label></div>
+    <label class="f" style="margin-top:8px">Ghi chú (ai báo, gọi mấy lần, hẹn đợt nào…)<input id="hoN" placeholder="vd: gọi 3 lần không nghe máy"></label>
+    <div class="alert ${paid ? 'ok' : ''}" style="margin-top:10px">${paid ? `Tiền đã nộp <b>${money(paid)} đ</b> được <b>bảo lưu nguyên</b>: khi lên đăng ký lại tool tự trừ vào đợt mới; nếu rút hẳn thì hoàn tiền ở tab Hoãn – Không thi.` : 'Chưa nộp tiền: chỉ rút khỏi đợt, không phát sinh khoản bảo lưu.'} Học viên được rút khỏi danh sách đợt ${[...new Set(ok.map(r => fd(r.examDate)))].join(', ')} (không tính số lượng, không vào DS gửi Hội đồng, không tính nợ).</div>`, () => {
+    const res = holdRegs(ok.map(r => r.id), $('#hoT').value, C.norm($('#hoN').value), $('#hoD').value);
+    tlSel.clear(); save(); renderAll(); toast(`Đã chuyển ${res.n} học viên sang ${HOLD_T[$('#hoT').value]}${res.money0 ? ' · bảo lưu ' + money(res.money0) + ' đ' : ''}`);
+    if (curId) showPerson(curId); }, 'Chuyển');
+};
+window.unholdReg = id => { const r = S.regs.find(x => x.id === id); if (!r || !r.hold) return;
+  if (r.hold.resolved) return blockMsg('Đã đăng ký lại', `<p>Học viên đã đăng ký đợt ${fd(r.hold.resolved.examDate)}. Muốn đổi đợt thì sửa đăng ký mới.</p>`);
+  const cs = holdCreditsOf(r).concat((S.credits || []).filter(c => c.id === 'crhb_' + r.id)), used = cs.some(c => c.uses.length || c.status === 'refunded');
+  if (used) return blockMsg('Không đưa lại được', '<p>Tiền bảo lưu của lần hoãn này đã được dùng hoặc đã hoàn. Đăng ký mới cho học viên ở Quầy.</p>');
+  if (dotDone(r.examDate) || r.examDate < todayISO()) return blockMsg('Đợt cũ đã qua', `<p>Đợt ${fd(r.examDate)} đã thi. Bấm <b>Đăng ký lại</b> để chọn đợt mới (tiền bảo lưu tự trừ).</p>`);
+  if (activeReg(r.cccd)) return blockMsg('Đang có đăng ký khác', `<p>${esc(regWhere(activeReg(r.cccd)))}</p>`);
+  if (capBlock(r.examDate, 1)) return;
+  dialog(`<h2>Đưa ${esc(r.name)} trở lại đợt ${fd(r.examDate)}?</h2><p class="small">Bỏ trạng thái ${esc(HOLD_T[r.hold.type])}; tiền đã nộp quay về đăng ký này như cũ.</p>`, () => {
+    cs.forEach(c => { const i = S.credits.indexOf(c); if (i >= 0) S.credits.splice(i, 1); });
+    logA('Đưa trở lại đợt (bỏ hoãn)', r.cccd, r.name, `${HOLD_T[r.hold.type]} → đợt ${fd(r.examDate)}`); delete r.hold; save(); renderAll(); if (curId) showPerson(curId); toast('Đã đưa trở lại đợt ' + fd(r.examDate)); }, 'Đưa trở lại');
+};
+window.reRegHold = id => { const r = S.regs.find(x => x.id === id); if (!r) return; switchTab('quay'); $('#q').value = r.cccd; showPerson(r.cccd); setTimeout(() => openRetake(r.cccd), 50); };
+window.refundHold = id => { const r = S.regs.find(x => x.id === id), c = r && holdCreditsOf(r).find(c => c.status === 'open'); if (!c) return toast('Không còn tiền bảo lưu để hoàn'); refundCredit(c.id); };
+function holdNote(r){ const st = holdState(r), cs = holdCreditsOf(r), left = cs.reduce((a, c) => a + (c.status === 'open' ? creditTotalLeft(c) : 0), 0);
+  return `<div class="alert ${st === 'wait' ? 'warn' : ''}" style="margin-top:6px"><b>${esc(HOLD_T[r.hold.type])}</b> từ ${fd(r.hold.at)} (rút khỏi đợt ${fd(r.hold.prevExam)}) · <b>${HOLD_ST[st]}</b>${r.hold.resolved ? ` đợt ${fd(r.hold.resolved.examDate)}` : ''}${r.hold.note ? `<br><span class="small">Ghi chú: ${esc(r.hold.note)}</span>` : ''}${left ? `<br>Tiền bảo lưu còn <b>${money(left)} đ</b> — tự trừ khi đăng ký lại.` : r.hold.paid ? '' : '<br><span class="small">Chưa nộp tiền.</span>'}</div>`; }
+function holdBtns(r){ const st = holdState(r); return st === 'wait' ? `<button class="b s p" onclick="reRegHold('${r.id}')">Đăng ký lại đợt mới</button><button class="b s" onclick="unholdReg('${r.id}')">Đưa lại đợt cũ</button>${holdCreditsOf(r).some(c => c.status === 'open') ? `<button class="b s" onclick="refundHold('${r.id}')">Hoàn tiền</button>` : ''}<button class="b s" onclick="contactDlg('${r.cccd}')">Ghi liên hệ</button>` : `<button class="b s" onclick="contactDlg('${r.cccd}')">Ghi liên hệ</button>`; }
+function hoRows(){
+  const ty = $('#hoType').value, st = $('#hoState').value, dt = $('#hoDot').value, q = fold($('#hoSearch').value), qd = $('#hoSearch').value.replace(/\D/g, '');
+  return S.regs.filter(r => r.hold && (!ty || r.hold.type === ty) && (!st || holdState(r) === st) && (!dt || r.hold.prevExam === dt)
+    && (!q || (qd.length >= 3 ? (r.cccd.includes(qd) || String(r.phone || '').replace(/\D/g, '').includes(qd)) : fold(r.name).includes(q) || fold(r.phone || '').includes(q))))
+    .sort((a, b) => b.hold.at.localeCompare(a.hold.at) || C.viNameCmp(a.name, b.name));
+}
+window.renderHoan = () => {
+  const all = S.regs.filter(r => r.hold), wait = all.filter(r => holdState(r) === 'wait');
+  const tySel = $('#hoType'), cur = tySel.value; tySel.innerHTML = '<option value="">Tất cả</option>' + Object.entries(HOLD_T).map(([k, v]) => `<option value="${k}">${v} (${all.filter(r => r.hold.type === k && holdState(r) === 'wait').length})</option>`).join(''); tySel.value = cur;
+  const dSel = $('#hoDot'), curD = dSel.value, ds = [...new Set(all.map(r => r.hold.prevExam))].sort().reverse(); dSel.innerHTML = '<option value="">Tất cả</option>' + ds.map(d => `<option value="${d}">${fd(d)}</option>`).join(''); dSel.value = ds.includes(curD) ? curD : '';
+  const kept = wait.reduce((a, r) => a + holdCreditsOf(r).reduce((s, c) => s + (c.status === 'open' ? creditTotalLeft(c) : 0), 0), 0);
+  $('#hoKpi').innerHTML = [['Đang chờ', wait.length, wait.length ? 'warn' : 'ok'], ['Tiền đang bảo lưu', money(kept) + ' đ', ''], ['Đã đăng ký lại', all.filter(r => holdState(r) === 'back').length, 'ok'], ['Đã hoàn tiền', all.filter(r => holdState(r) === 'refund').length, '']]
+    .concat(Object.entries(HOLD_T).map(([k, v]) => [v, wait.filter(r => r.hold.type === k).length, ''])).filter((x, i) => i < 4 || x[1]).map(([l, v, c]) => `<div class="kpi ${c}"><span>${l}</span><b>${v}</b></div>`).join('');
+  const rows = hoRows(), lastC = id => { const l = (S.contacts[id] || []).slice(-1)[0]; return l ? `${fd(l.at.slice(0, 10))}: ${l.result}` : ''; };
+  $('#hoTable').innerHTML = rows.length ? `<table><tr><th class="num">STT</th><th>Họ tên</th><th>CCCD</th><th>SĐT</th><th>Đợt cũ</th><th>Thi lại</th><th>Loại</th><th>Ngày</th><th>Ghi chú / liên hệ gần nhất</th><th class="num">Đã nộp</th><th class="num">Bảo lưu còn</th><th>Tình trạng</th><th></th></tr>${rows.map((r, i) => { const st = holdState(r), left = holdCreditsOf(r).reduce((a, c) => a + (c.status === 'open' ? creditTotalLeft(c) : 0), 0);
+    return `<tr><td class="num">${i + 1}</td><td><a href="#" data-hq="${r.cccd}">${esc(r.name)}</a></td><td class="mono">${esc(mask(r.cccd))}</td><td class="mono">${esc(r.phone || phoneOf(r.cccd) || '')}</td><td class="mono">${fd(r.hold.prevExam)}</td><td>${esc(partsLbl(r))}</td>
+      <td><span class="pill ${st === 'wait' ? 'p-part' : 'p-cxl'}">${esc(HOLD_T[r.hold.type])}</span></td><td class="mono">${fd(r.hold.at)}</td><td class="small" style="white-space:normal;min-width:200px">${esc(r.hold.note || '')}${lastC(r.cccd) ? `<div class="muted">${esc(lastC(r.cccd))}</div>` : ''}</td>
+      <td class="num mono">${money(r.hold.paid || 0)}</td><td class="num mono"><b>${left ? money(left) : ''}</b></td><td class="small">${HOLD_ST[st]}${r.hold.resolved ? ' đợt ' + fd(r.hold.resolved.examDate) : ''}</td><td class="act">${holdBtns(r)}</td></tr>`; }).join('')}</table>`
+    : `<div class="empty">${all.length ? 'Không có ai khớp bộ lọc.' : 'Chưa có học viên nào trong mục này.'}</div>`;
+  const nb = $('#nHoan'); if (nb) { nb.hidden = !wait.length; nb.textContent = wait.length; }
+};
+['hoType', 'hoState', 'hoDot', 'hoSearch'].forEach(i => $('#' + i).addEventListener('input', renderHoan));
+$('#hoTable').addEventListener('click', e => { const a = e.target.closest('[data-hq]'); if (!a) return; e.preventDefault(); switchTab('quay'); $('#q').value = a.dataset.hq; showPerson(a.dataset.hq); });
+$('#tlBulkHold').onclick = () => holdDlg([...tlSel]);
+$('#hoExport').onclick = () => { const rows = hoRows(); if (!rows.length) return toast('Không có dòng nào');
+  exportXlsx(`HOAN_KHONG_THI_${todayISO()}.xlsx`, [['Hoan - khong thi', rows.map((r, i) => ({ 'STT': i + 1, 'Họ và tên': r.name, 'CCCD': r.cccd, 'SĐT / người nhận': r.phone || phoneOf(r.cccd) || '', 'Đợt cũ': fd(r.hold.prevExam), 'Nội dung SH lại': ndLabel(r.parts), 'Loại': HOLD_T[r.hold.type], 'Ngày chuyển': fd(r.hold.at), 'Ghi chú': r.hold.note || '', 'Đã nộp': r.hold.paid || 0, 'Bảo lưu còn': holdCreditsOf(r).reduce((a, c) => a + (c.status === 'open' ? creditTotalLeft(c) : 0), 0), 'Tình trạng': HOLD_ST[holdState(r)] + (r.hold.resolved ? ' đợt ' + fd(r.hold.resolved.examDate) : '') })), { title: 'Danh sách Hoãn – Không thi – Loại', wide: { 'Ghi chú': 40 } }]]); };
+/* Tìm người đăng ký đã lâu mà chưa nộp đồng nào → chuyển "Quá hạn nộp phí" */
+$('#hoLate').onclick = () => {
+  dialog(`<h2>Tìm người quá hạn nộp phí</h2><div class="row"><label class="f">Đăng ký quá (ngày) mà chưa nộp đồng nào<input id="hlDays" type="number" min="1" value="7" style="width:90px"></label><label class="f">hoặc đợt thi còn ≤ (ngày)<input id="hlExam" type="number" min="0" value="3" style="width:90px"></label></div><div id="hlOut" class="tw" style="margin-top:8px;max-height:46vh"></div>`, () => {
+    const ids = [...document.querySelectorAll('.hlK:checked')].map(x => x.value); if (!ids.length) return toast('Chưa chọn ai');
+    const res = holdRegs(ids, 'quahan', 'Đăng ký nhưng quá hạn nộp phí', todayISO()); save(); renderAll(); toast(`Đã chuyển ${res.n} người sang “Quá hạn nộp phí”`); }, 'Chuyển các người đã chọn');
+  const draw = () => { const dd = +$('#hlDays').value || 7, de = +$('#hlExam').value, t = todayISO();
+    const L = S.regs.filter(r => r.kind === 'lai' && !r.cancelled && !r.hold && examOutcome(r).k === 'wait' && regTotals(r).paid <= 0 && (ago(r.regDate) >= dd || (r.examDate && (new Date(r.examDate) - new Date(t)) / DAY <= de))).sort((a, b) => (a.examDate || '').localeCompare(b.examDate || '') || C.viNameCmp(a.name, b.name));
+    $('#hlOut').innerHTML = L.length ? `<table><tr><th><input type="checkbox" id="hlAll" checked></th><th>Họ tên</th><th>SĐT</th><th>Đợt</th><th>Ngày ĐK</th><th class="num">Phải nộp</th></tr>${L.map(r => `<tr><td><input type="checkbox" class="hlK" value="${r.id}" checked></td><td>${esc(r.name)}</td><td class="mono">${esc(r.phone || '')}</td><td class="mono">${fd(r.examDate)}</td><td class="mono">${fd(r.regDate)} <span class="small muted">(${Math.floor(ago(r.regDate))} ngày)</span></td><td class="num">${money(regTotals(r).due)}</td></tr>`).join('')}</table>` : '<div class="empty">Không có ai quá hạn nộp phí.</div>';
+    const a = $('#hlAll'); if (a) a.onchange = () => document.querySelectorAll('.hlK').forEach(k => k.checked = a.checked); };
+  $('#hlDays').oninput = draw; $('#hlExam').oninput = draw; draw();
+};
+PAGE_HELP.hoan = ['Nơi giữ học viên đã đăng ký nhưng không liên lạc được, hoãn thi, không thi, quá hạn nộp phí, bận, hoặc bị loại — rút khỏi đợt nhưng không xoá.', 'Tiền đã nộp được bảo lưu nguyên: khi họ lên, bấm “Đăng ký lại đợt mới” (hoặc đăng ký ở Quầy) → tool tự trừ tiền bảo lưu. Rút hẳn thì “Hoàn tiền”. Nhầm thì “Đưa lại đợt cũ”.', 'Chuyển vào từ tab Đăng ký thi lại (nút Hoãn/Không thi ở từng dòng, hoặc tick nhiều dòng → Chuyển Hoãn/Không thi…) hoặc từ Quầy. “Tìm người quá hạn nộp phí” lọc người đăng ký lâu mà chưa nộp đồng nào.', 'Người ở đây không tính số lượng đợt, không vào DS gửi Hội đồng, không tính nợ, không vào tổng kết đợt cũ. Tra cứu CCCD ở Quầy hiện rõ trạng thái, lý do, tiền bảo lưu.'];
+{ const o = renderAll; renderAll = function(){ const r = o.apply(this, arguments); try { const n = S.regs.filter(x => x.hold && holdState(x) === 'wait').length, b = $('#nHoan'); if (b) { b.hidden = !n; b.textContent = n; } if ((document.querySelector('section.tab.on') || {}).id === 't-hoan') renderHoan(); } catch(e){ console.warn(e); } return r; }; }
