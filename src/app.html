@@ -310,6 +310,9 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
         <input id="q" class="big" autocomplete="off" placeholder="0520xxxxxxxx…" list="qList">
       </label>
       <datalist id="qList"></datalist>
+      <label class="f" style="min-width:190px" title="Khi tìm theo họ tên: chỉ hiện người có thi hoặc đăng ký ở ngày này. Gõ số CCCD đầy đủ thì không cần chọn.">Ngày thi (khi tìm theo tên)
+        <select id="qDate" class="big"><option value="">Tất cả các đợt</option></select>
+      </label>
       <button class="b p" id="qGo">Tra cứu</button>
     </div>
     <div class="scanhint"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M11 8v8M15 8v8M18 8v8"/></svg>Có thể quét mã QR trên CCCD gắn chip bằng máy quét: tool tự nhận số CCCD, họ tên, ngày sinh, nơi cư trú.</div>
@@ -1163,13 +1166,27 @@ function search(){
     $('#qHits').innerHTML = hits.length ? hits.map(k=>`<a href="#" data-id="${k}">${mask(k)} ${esc(H.people.get(k).name)}</a>`).join(' · ') : '';
     return showPerson(id);
   }
-  const f = fold(raw), hits = [];
-  for (const p of H.people.values()) { if (fold(p.name).includes(f)) { hits.push(p); if (hits.length > 40) break; } }
-  for (const r of S.regs) if (fold(r.name).includes(f) && !hits.some(h=>h.id===r.cccd)) hits.push({ id: r.cccd, name: r.name, dob: r.dob });
+  const f = fold(raw), hits = [], qd = $('#qDate').value;
+  const atD = p => qd && p.attempts ? p.attempts.find(a => a.date === qd) : null;
+  const regD = id => qd ? S.regs.find(r => r.cccd === id && (r.examDate === qd || (r.hold && r.hold.prevExam === qd))) : null;
+  for (const p of H.people.values()) { if (fold(p.name).includes(f) && (!qd || atD(p) || regD(p.id))) { hits.push(p); if (hits.length > 40) break; } }
+  for (const r of S.regs) if (fold(r.name).includes(f) && (!qd || regD(r.cccd)) && !hits.some(h=>h.id===r.cccd)) hits.push({ id: r.cccd, name: r.name, dob: r.dob });
   if (hits.length === 1) return showPerson(hits[0].id);
-  $('#qHits').innerHTML = hits.length ? `${hits.length > 40 ? 'Hơn 40' : hits.length} người khớp: ` + hits.map(p=>`<a href="#" data-id="${p.id}">${esc(p.name)} (${esc(typeof p.dob==='string' && p.dob.includes('-')?fd(p.dob):p.dob||'')})</a>`).join(' · ') : 'Không tìm thấy.';
+  const KQ = { D: 'Đạt', T: 'Trượt', V: 'Vắng', X: 'Không đủ ĐK' };
+  const tag = p => { if (!qd) return ''; const a = atD(p); if (a) return ` · ${KQ[a.kq] || a.kq || (a.lt === 'V' && a.h === 'V' ? 'Vắng' : '?')}`; const r = regD(p.id); return r ? (r.hold ? ' · Hoãn' : ' · ĐK thi lại') : ''; };
+  $('#qHits').innerHTML = hits.length ? `${hits.length > 40 ? 'Hơn 40' : hits.length} người khớp${qd ? ` ở đợt <b>${fd(qd)}</b>` : ''}: ` + hits.map(p=>`<a href="#" data-id="${p.id}">${esc(p.name)} (${esc(typeof p.dob==='string' && p.dob.includes('-')?fd(p.dob):p.dob||'')}${tag(p)})</a>`).join(' · ') : (qd ? `Không có ai tên này ở đợt ${fd(qd)}. <a href="#" id="qAllD">Tìm tất cả các đợt</a>` : 'Không tìm thấy.');
+  const ad = $('#qAllD'); if (ad) ad.onclick = e => { e.preventDefault(); $('#qDate').value = ''; search(); };
   $('#qOut').innerHTML = '';
 }
+/* Danh sách ngày thi cho ô "Ngày thi" ở Quầy: kỳ đã nạp kết quả + đợt thi lại đã tạo */
+function fillQDate(){ const sel = $('#qDate'); if (!sel) return; const cur = sel.value, n = {}, reg = {};
+  for (const a of H.attempts) n[a.date] = (n[a.date] || 0) + 1;
+  for (const r of S.regs) if (r.examDate && !r.cancelled) reg[r.examDate] = (reg[r.examDate] || 0) + 1;
+  const ds = [...new Set([...Object.keys(n), ...Object.keys(reg), ...S.dots.map(d => d.date)])].filter(Boolean).sort().reverse();
+  const key = ds.join(',') + '|' + Object.values(n).join(',') + '|' + Object.values(reg).join(','); if (sel._k === key) return; sel._k = key;
+  sel.innerHTML = '<option value="">Tất cả các đợt</option>' + ds.map(d => { const dt = S.dots.find(x => x.date === d);
+    return `<option value="${d}">${fd(d)}${n[d] ? ` · ${n[d]} thí sinh` : ''}${reg[d] ? ` · ${reg[d]} ĐK lại` : ''}${dt && dt.name ? ' · ' + dt.name : ''}</option>`; }).join('');
+  sel.value = ds.includes(cur) ? cur : ''; }
 function showPerson(id){
   curId = id; $('#qHits').innerHTML = '';
   const p = H.people.get(id), ev = H.ev.get(id);
@@ -1377,8 +1394,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.15.0', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.15.1', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.15.1', '07/12/2026', ['Quầy tra cứu: thêm ô “Ngày thi” — khi tìm theo họ tên chọn một kỳ đã nạp / đợt thi lại để chỉ hiện người thi hoặc đăng ký ở ngày đó, kèm kết quả kỳ đó (Đạt/Trượt/Vắng/ĐK thi lại/Hoãn). Gõ số CCCD đầy đủ thì bỏ qua ô này.']],
   ['3.15.0', '07/12/2026', ['Tab mới “Hoãn – Không thi – Loại”: chuyển học viên không liên lạc được / hoãn / không thi / quá hạn nộp phí / bận / loại ra khỏi đợt (từng người hoặc hàng loạt, từ Đăng ký thi lại hoặc Quầy); tiền đã nộp tự bảo lưu nguyên vẹn, khi lên đăng ký lại tool tự trừ; đưa lại đợt cũ, hoàn tiền, ghi liên hệ, tìm người quá hạn nộp phí, xuất Excel', 'Người trong tab này không tính vào số lượng đợt, DS gửi Hội đồng, nợ, tổng kết đợt cũ; tiền của họ được tính bàn giao ở đợt họ thi thật', 'Tra cứu ở Quầy hiện rõ học viên đang ở mục Hoãn – Không thi, lý do, tiền bảo lưu']],
   ['3.14.0', '28/11/2026', ['Đổi mốc 01/07/2026 → 25/07/2026: thi gần nhất trong ngày 25/07/2026 hoặc trước đó → thu thêm phí GPLX 115.000; sau 25/07/2026 → hình thức mới (chỉ phần rớt, thi tuần tự). Cài đặt cũ tự chuyển sang mốc mới', 'Nút “Tính lại lệ phí tất cả…” ở Đăng ký thi lại: xem trước ai đổi lệ phí, ai phải thu thêm / thừa, xuất Excel, áp dụng rồi lọc ngay người còn thiếu']],
   ['3.13.1', '27/11/2026', ['Sắp xếp tên theo bảng chữ cái đồng nhất với TOOLS BC1+BC2+SBD (quy tắc mới bản 2.9): tên riêng → họ → tên đệm; A/Ă/Â, D/Đ, U/Ư tính chung; dấu thanh không dấu → huyền → sắc → hỏi → ngã → nặng; bằng nhau thì chữ không mũ trước (AN trước ĂN trước ÂN). Áp dụng cho mọi danh sách và file xuất (DS thi lại mẫu chuẩn, bảng chi tiết, tổng kết, đối soát…)']],
@@ -2564,7 +2582,7 @@ function renderHeader(){
   const w = [...H.ev.values()].filter(e=>e.status==='HETBL'||(e.status!=='DAT'&&e.soon&&e.soon.length)).length;
   $('#nWarn').hidden = !w; $('#nWarn').textContent = w;
 }
-function renderAll(){ fillDotSelects(); renderDots(); renderHeader(); renderUser(); renderSec(); { const t = (document.querySelector('section.tab.on')||{}).id; if (t === 't-mtl') renderMtl(); if (t === 't-dsoat') renderDsoat(); if (t === 't-log') renderLog(); if (t === 't-tk') renderTk(); } renderTL(); renderTrash(); renderRut(); if ((document.querySelector('section.tab.on')||{}).id === 't-ds') renderDs(); { const n = (S.withdrawals||[]).filter(w=>!w.reinstated && w.date.slice(0,7)===todayISO().slice(0,7)).length; $('#nRut').hidden = !n; $('#nRut').textContent = n; $('#nRut').title = n + ' người rút trong tháng'; } renderMoi(); renderThu(); renderDot(); renderData(); newFeePreview(); renderKhoa(); renderStoragePanel(); renderUsers(); renderSaveChip(); renderQSide(); creditRecalc(); renderCredits(); renderBankPanel();
+function renderAll(){ fillDotSelects(); renderDots(); renderHeader(); renderUser(); renderSec(); { const t = (document.querySelector('section.tab.on')||{}).id; if (t === 't-mtl') renderMtl(); if (t === 't-dsoat') renderDsoat(); if (t === 't-log') renderLog(); if (t === 't-tk') renderTk(); } renderTL(); renderTrash(); renderRut(); if ((document.querySelector('section.tab.on')||{}).id === 't-ds') renderDs(); { const n = (S.withdrawals||[]).filter(w=>!w.reinstated && w.date.slice(0,7)===todayISO().slice(0,7)).length; $('#nRut').hidden = !n; $('#nRut').textContent = n; $('#nRut').title = n + ' người rút trong tháng'; } renderMoi(); renderThu(); renderDot(); renderData(); newFeePreview(); renderKhoa(); renderStoragePanel(); renderUsers(); renderSaveChip(); renderQSide(); fillQDate(); creditRecalc(); renderCredits(); renderBankPanel();
   { const t = (document.querySelector('section.tab.on')||{}).id; if (t === 't-home') renderHome(); if (t === 't-quy') renderQuy(); if (t === 't-bc') renderBc(); }
   { const un = unclosedDays().filter(u => u.date < todayISO()).length; $('#nQuy').hidden = !un; $('#nQuy').textContent = un; $('#nQuy').title = un + ' ca ngày trước chưa chốt'; }
   $('#qList').innerHTML = ''; }
@@ -2572,7 +2590,7 @@ function renderAll(){ fillDotSelects(); renderDots(); renderHeader(); renderUser
 
 /* ---------------- EVENTS ---------------- */
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) switchTab(b.dataset.t); };
-$('#qGo').onclick = search; $('#q').onkeydown = e => { if (e.key==='Enter') search(); };
+$('#qGo').onclick = search; $('#qDate').onfocus = fillQDate; $('#qDate').onchange = () => { const v = $('#q').value.trim(); if (v && v.replace(/\D/g,'').length < 9) search(); $('#q').focus(); }; $('#q').onkeydown = e => { if (e.key==='Enter') search(); };
 $('#qHits').onclick = e => { const a = e.target.closest('a'); if (a) { e.preventDefault(); showPerson(a.dataset.id); } };
 document.addEventListener('click', e => { const tr = e.target.closest('tr.click'); if (tr && !e.target.closest('button')) { switchTab('quay'); $('#q').value = tr.dataset.id; showPerson(tr.dataset.id); window.scrollTo(0,0); } });
 $('#dsChips').onclick = e => { const b = e.target.closest('.chip'); if (b) { dsFilter = b.dataset.f; dsPage = 0; renderDs(); } };
