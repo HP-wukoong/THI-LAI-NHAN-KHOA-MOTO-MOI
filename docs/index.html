@@ -6476,7 +6476,7 @@ function renderHome(){
   const un = unclosedDays(), unOld = un.filter(u => u.date < t);
   const nextDots = dotsSorted().filter(o => o.date >= t).slice(0, 3);
   const issues = S.regs.filter(r => r.kind === 'lai' && !r.cancelled && regIssues(r).length);
-  const debt = S.regs.filter(r => !r.cancelled && regTotals(r).left > 0), debtSum = debt.reduce((a, r) => a + regTotals(r).left, 0);
+  const debt = S.regs.filter(r => !r.cancelled && !r.hold && regTotals(r).left > 0), debtSum = debt.reduce((a, r) => a + regTotals(r).left, 0);
   const stale = staleDots(), integ = integrityReport(), ib = integ.filter(x => x.lv === 'bad').length;
   const kh = (S.khoa || []).filter(k => !k.deleted).map(k => ({ k, c: kCalc(k) })).filter(x => !['done', 'closed'].includes(x.c.st));
   let lastBk = '', lastXl = ''; try { lastBk = localStorage.getItem('soA1.lastBk') || ''; lastXl = localStorage.getItem('soA1.bk') || ''; } catch(e){}
