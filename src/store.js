@@ -207,7 +207,7 @@ const FS = { dir: null, perm: 'none', last: null, err: null, t: null, supported:
     if (S.migratedFrom && !S.migrBackup) { await put('sao_luu', `truoc_nang_cap_v${S.migratedFrom}_${d}.json`, 0); S.migrBackup = nowISO(); }
     try { localStorage.setItem('soA1.lastBk', nowISO()); } catch(e){}
   },
-  async prune(dir, keep){ const names = []; for await (const [n, hd] of dir.entries()) if (hd.kind === 'file' && /\.json$/.test(n)) names.push(n); names.sort(); for (const n of names.slice(0, Math.max(0, names.length - keep))) { try { await dir.removeEntry(n); } catch(e){} } },
+  async prune(dir, keep){ const names = []; for await (const [n, hd] of dir.entries()) if (hd.kind === 'file' && /^(so_thu|ket_qua)_.*\.json$/.test(n)) names.push(n); /* chỉ xoay vòng file của tool, không đụng file khác */ names.sort(); for (const n of names.slice(0, Math.max(0, names.length - keep))) { try { await dir.removeEntry(n); } catch(e){} } },
   async writeHist(){
     if (!this.ready()) return;
     try { const txt = JSON.stringify({ attempts: H.attempts, issues: H.issues, files: H.files, addrBook: H.addrBook, fees: H.fees, at: H.at });
@@ -536,7 +536,11 @@ const BM_DIRS = [
 const dirPathOf = () => { try { return localStorage.getItem('soA1.dirPath') || ''; } catch(e){ return ''; } };
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 async function subNoCreate(path){ let d = FS.dir; for (const p of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(p); return d; }
-async function listDir(path){ const out = []; try { const d = path ? await subNoCreate(path) : FS.dir; for await (const [n, h] of d.entries()) if (h.kind === 'file') { const f = await h.getFile(); out.push({ name: n, h, size: f.size, at: f.lastModified }); } } catch(e){ return null; } return out.sort((a, b) => b.at - a.at); }
+/* Chỉ nhận diện file do tool này tạo — thư mục dùng chung với tool khác thì file của tool khác không bao giờ bị chép / xoá */
+const TOOL_FILES = { '': /^(so_thu\.json|ket_qua_sat_hach\.json|DOC_TRUOC_KHI_XOA\.txt)$/, 'sao_luu': /^(so_thu|truoc_).*\.json$/, 'sao_luu/gio': /^so_thu_.*\.json$/, 'sao_luu/ngay': /^so_thu_.*\.json$/, 'sao_luu/thang': /^so_thu_.*\.json$/,
+  'sao_luu/thu_cong': /^(so_thu|truoc_).*\.json$/, 'sao_luu/truoc_khoi_phuc': /^so_thu_.*\.json$/, 'sao_luu/hong': /^so_thu_hong_.*\.json$/, 'sao_luu/ket_qua': /^ket_qua_.*\.json$/, 'nhat_ky': /^nhat_ky_\d{4}-\d{2}\.json$/, 'dang_mo': /^(_khoa_ghi|M[-A-Z0-9]+)\.json$/ };
+const isToolFile = (path, name) => !!(TOOL_FILES[path] && TOOL_FILES[path].test(name));
+async function listDir(path){ const out = []; try { const d = path ? await subNoCreate(path) : FS.dir; for await (const [n, h] of d.entries()) if (h.kind === 'file' && isToolFile(path, n)) { const f = await h.getFile(); out.push({ name: n, h, size: f.size, at: f.lastModified }); } } catch(e){ return null; } return out.sort((a, b) => b.at - a.at); }
 let bmCur = null;
 async function renderBkManager(){
   const head = $('#bmHead'); if (!head) return;

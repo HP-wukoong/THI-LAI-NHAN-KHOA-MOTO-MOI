@@ -62,7 +62,7 @@ window.addEventListener('beforeunload', e => { if (FS.ready() && !FS.err && (fsD
 let readmeDone = false;
 async function folderReadme(){
   if (readmeDone || !FS.ready()) return; readmeDone = true;
-  const txt = `THƯ MỤC DỮ LIỆU - SỔ SÁT HẠCH A1 (${ORG_SITE})\r\n\r\nKHÔNG XOÁ, KHÔNG ĐỔI TÊN, KHÔNG DI CHUYỂN CÁC FILE / THƯ MỤC TRONG ĐÂY BẰNG TAY.\r\nMuốn chuyển sang ổ khác: mở tool > Dữ liệu > "Di chuyển dữ liệu sang ổ / thư mục khác".\r\nMuốn xoá: làm trong tool, cần mật khẩu bảo vệ dữ liệu.\r\n\r\nCẤM XOÁ:\r\n  so_thu.json              hồ sơ, đăng ký, tiền thu, đợt thi (bản đang dùng)\r\n  ket_qua_sat_hach.json    kết quả sát hạch đã nạp\r\nCẤP CAO (giữ vĩnh viễn):\r\n  sao_luu\\thang  sao_luu\\thu_cong  sao_luu\\truoc_khoi_phuc  sao_luu\\hong  nhat_ky\r\nTỰ XOAY VÒNG (tool tự dọn):\r\n  sao_luu\\gio (72 bản)  sao_luu\\ngay (180 bản)  sao_luu\\ket_qua (15 bản)\r\nTẠM:\r\n  dang_mo    dấu máy đang mở tool\r\n\r\nCẤP CỨU: mở tool > Dữ liệu > Khôi phục, hoặc mở "gói cứu hộ" (CUU_HO_...json).\r\n`;
+  const txt = `THƯ MỤC DỮ LIỆU - SỔ SÁT HẠCH A1 (${ORG_SITE})\r\n\r\nKHÔNG XOÁ, KHÔNG ĐỔI TÊN, KHÔNG DI CHUYỂN CÁC FILE / THƯ MỤC TRONG ĐÂY BẰNG TAY.\r\nMuốn chuyển sang ổ khác: mở tool > Dữ liệu > "Di chuyển dữ liệu sang ổ / thư mục khác".\r\nMuốn xoá: làm trong tool, cần mật khẩu bảo vệ dữ liệu.\r\nTool chỉ chép / xoá file của chính nó; file của phần mềm khác để chung thư mục không bị đụng tới.\r\n\r\nCẤM XOÁ:\r\n  so_thu.json              hồ sơ, đăng ký, tiền thu, đợt thi (bản đang dùng)\r\n  ket_qua_sat_hach.json    kết quả sát hạch đã nạp\r\nCẤP CAO (giữ vĩnh viễn):\r\n  sao_luu\\thang  sao_luu\\thu_cong  sao_luu\\truoc_khoi_phuc  sao_luu\\hong  nhat_ky\r\nTỰ XOAY VÒNG (tool tự dọn):\r\n  sao_luu\\gio (72 bản)  sao_luu\\ngay (180 bản)  sao_luu\\ket_qua (15 bản)\r\nTẠM:\r\n  dang_mo    dấu máy đang mở tool\r\n\r\nCẤP CỨU: mở tool > Dữ liệu > Khôi phục, hoặc mở "gói cứu hộ" (CUU_HO_...json).\r\n`;
   try { const cur = await FS.readText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt'); if (cur !== txt) await FS.writeText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt', txt); } catch(e){}
 }
 
@@ -224,10 +224,12 @@ const RISKY_DIR = /^(downloads|tải xuống|desktop|màn hình nền|documents|
 { const o = FS.reconnect; FS.reconnect = async function(){ await o.call(this); if (CLOUD.dir && CLOUD.perm !== 'granted') { try { CLOUD.perm = await CLOUD.dir.requestPermission({ mode: 'readwrite' }); } catch(e){} if (CLOUD.ready()) CLOUD.mirror(true); } renderFs(); }; }
 
 /* ---------------- DI CHUYỂN DỮ LIỆU SANG Ổ / THƯ MỤC KHÁC ---------------- */
+/* Chỉ liệt kê file / thư mục của tool này (TOOL_FILES); file, thư mục của tool khác bỏ qua hoàn toàn */
+const TOOL_DIRS = Object.keys(TOOL_FILES).filter(p => p && p !== 'dang_mo');
 async function walkDir(dir, base = '', out = []){
   for await (const [n, h] of dir.entries()) { const p = base ? base + '/' + n : n;
-    if (h.kind === 'directory') { if (!base && n === 'dang_mo') continue; out.push({ dir: true, p, h }); await walkDir(h, p, out); }
-    else { if (!base && /^(_DANG_CHUYEN_DU_LIEU\.json|DA_CHUYEN_DU_LIEU\.txt)$/.test(n)) continue; out.push({ p, h }); } }
+    if (h.kind === 'directory') { if (TOOL_DIRS.includes(p)) { out.push({ dir: true, p, h }); await walkDir(h, p, out); } }
+    else if (isToolFile(base, n)) out.push({ p, h }); }
   return out;
 }
 const sameBytes = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
@@ -261,9 +263,9 @@ async function mvConfirm(nd, clean){
   if (CLOUD.dir && await nd.isSameEntry(CLOUD.dir)) return blockMsg('Đây là thư mục Cloud', '<p>Chọn thư mục khác thư mục Cloud.</p>');
   if (await FS.readText(nd, 'so_thu.json')) return blockMsg('Thư mục mới đã có dữ liệu', `<p>Trong <b>${esc(nd.name)}</b> đã có <span class="mono">so_thu.json</span>. Tool không chép đè để tránh mất dữ liệu. Chọn thư mục trống.</p>`);
   let other = 0; for await (const [n] of nd.entries()) if (n !== '_DANG_CHUYEN_DU_LIEU.json') other++;
-  const list = await walkDir(od), files = list.filter(x => !x.dir); let size = 0; for (const f of files) { try { size += (await f.h.getFile()).size; } catch(e){} }
+  const list = await walkDir(od), files = list.filter(x => !x.dir); let size = 0, foreign = 0; for await (const [n, h] of od.entries()) if (h.kind === 'file' ? !isToolFile('', n) : !TOOL_DIRS.includes(n) && n !== 'dang_mo') foreign++; for (const f of files) { try { size += (await f.h.getFile()).size; } catch(e){} }
   dialog(`<h2>Xác nhận di chuyển dữ liệu</h2>
-    <table><tr><td>Từ</td><td class="mono"><b>${esc(odName)}</b></td></tr><tr><td>Sang</td><td class="mono"><b>${esc(nd.name)}</b></td></tr><tr><td>Sẽ chép</td><td>${files.length} file · ${fmtSize(size)}</td></tr><tr><td>Thư mục cũ</td><td>${clean ? '<b class="r-T">dọn sau khi chép khớp 100%</b>' : 'giữ nguyên'}</td></tr></table>
+    <table><tr><td>Từ</td><td class="mono"><b>${esc(odName)}</b></td></tr><tr><td>Sang</td><td class="mono"><b>${esc(nd.name)}</b></td></tr><tr><td>Sẽ chép</td><td>${files.length} file của tool · ${fmtSize(size)}${foreign ? ` <span class="small muted">(bỏ qua ${foreign} mục không phải của tool)</span>` : ''}</td></tr><tr><td>Thư mục cũ</td><td>${clean ? '<b class="r-T">dọn sau khi chép khớp 100%</b>' : 'giữ nguyên'}</td></tr></table>
     ${other ? `<div class="alert small" style="margin-top:8px">Thư mục mới đang có ${other} mục khác: tool chỉ thêm file của mình, không đụng tới.</div>` : ''}
     ${clean ? '<label class="f" style="margin-top:10px">Mật khẩu bảo vệ dữ liệu (để dọn thư mục cũ)<input type="password" id="pgPw" autocomplete="off" inputmode="numeric"></label>' : ''}
     <p class="small r-T" style="margin-top:8px">Trong lúc chạy: không tắt máy, không đóng tool, không rút ổ.</p>`, () => {
@@ -300,9 +302,9 @@ async function doMove(nd, clean){
     if (clean) { mvShow('<h3>Đã chuyển xong · đang dọn thư mục cũ…</h3>'); let del = 0, keep = 0;
       for (const f of files.slice().reverse()) { if (!f.ok) { keep++; continue; } const parts = f.p.split('/'), name = parts.pop(); try { const dd = parts.length ? await FS.subOf(od, parts.join('/'), false) : od; await dd.removeEntry(name); del++; } catch(e){ keep++; } }
       for (const x of list.filter(x => x.dir).sort((a, b) => b.p.split('/').length - a.p.split('/').length)) { const parts = x.p.split('/'), name = parts.pop(); try { const dd = parts.length ? await FS.subOf(od, parts.join('/'), false) : od; await dd.removeEntry(name); } catch(e){} }
-      try { const dm = await od.getDirectoryHandle('dang_mo'); for await (const [n] of dm.entries()) await dm.removeEntry(n).catch(() => {}); await od.removeEntry('dang_mo').catch(() => {}); } catch(e){}
+      try { const dm = await od.getDirectoryHandle('dang_mo'); for await (const [n, h] of dm.entries()) if (h.kind === 'file' && isToolFile('dang_mo', n)) await dm.removeEntry(n).catch(() => {}); await od.removeEntry('dang_mo').catch(() => {}); } catch(e){}
       try { await FS.writeText(od, 'DA_CHUYEN_DU_LIEU.txt', `Dữ liệu Sổ sát hạch A1 đã được chuyển sang thư mục "${nd.name}" lúc ${new Date().toLocaleString('vi-VN')} (${machineName()}).\r\nThư mục này có thể xoá.\r\n`); } catch(e){}
-      cleanMsg = `Đã dọn ${del} file ở thư mục cũ${keep ? `, ${keep} file không xoá được (vẫn để nguyên)` : ''}.`; logA('Dọn thư mục cũ sau khi di chuyển', '', '', cleanMsg); }
+      cleanMsg = `Đã dọn ${del} file của tool ở thư mục cũ (file của phần mềm khác giữ nguyên)${keep ? `, ${keep} file không xoá được (vẫn để nguyên)` : ''}.`; logA('Dọn thư mục cũ sau khi di chuyển', '', '', cleanMsg); }
     FS.moving = false; FS.ver++; await FS.writeState(); mvShow('');
     blockMsg('✔ Đã di chuyển dữ liệu', `<p>Đang dùng thư mục mới <b>${esc(nd.name)}</b>. Đã chép ${files.length} file (${fmtSize(bytes)}), kiểm tra khớp từng byte, trong ${Math.round((Date.now() - t0) / 1000)} giây.</p><p class="small">${cleanMsg || 'Thư mục cũ giữ nguyên, có thể tự xoá sau khi kiểm tra.'}</p><p class="small">Máy khác dùng chung dữ liệu: mở tool ở máy đó → Chọn lại thư mục mới. Hãy ghi đường dẫn đầy đủ của thư mục mới để dễ tìm.</p>`);
     setTimeout(() => { if (!$('#dlg').open) setDirPath(); }, 200);
