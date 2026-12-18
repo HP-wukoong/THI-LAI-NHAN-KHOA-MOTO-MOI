@@ -1415,12 +1415,15 @@ function dialog(html, onOk, okLabel){
   const d = $('#dlg');
   $('#dlgForm').innerHTML = html + `<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="b" value="cancel" formnovalidate>Đóng</button><button class="b p" value="ok" id="dlgOk">${okLabel||'OK'}</button></div>`;
   d.onclose = () => { if (d.returnValue === 'ok') onOk(); };
+  /* Enter trong ô nhập = bấm nút xác nhận (trước đây Enter rơi vào nút Đóng → thao tác bị bỏ qua âm thầm) */
+  $('#dlgForm').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit)$/.test(e.target.type)) { e.preventDefault(); const ok = $('#dlgOk'); if (ok) ok.click(); } };
   d.returnValue = ''; d.showModal();
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.17.0', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.17.1', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.17.1', '18/12/2026', ['Di chuyển dữ liệu: bấm “Chọn thư mục mới…” là mở ngay hộp chọn thư mục (xin quyền ghi), sau đó mới xác nhận + mật khẩu; báo rõ lý do nếu trình duyệt không mở được hộp chọn. Bảng xác nhận hiện đường đi, số file, dung lượng.', 'Mọi hộp thoại: nhấn Enter trong ô nhập = bấm nút xác nhận (trước đây Enter đóng hộp thoại, thao tác bị bỏ qua).']],
   ['3.17.0', '18/12/2026', ['Tiêu đề: chip trạng thái dữ liệu (Chưa liên kết / Đang lưu… / Đã liên kết · Đã lưu giờ / LỖI LƯU), chip Cloud và chip cảnh báo; bấm mở bảng “Dữ liệu & an toàn”.', 'Đồng bộ Cloud: liên kết 1 thư mục trong Google Drive / OneDrive trên máy, tool chép bản sao (kèm bản theo ngày) ngay sau mỗi lần lưu, đọc lại kiểm tra mã.', 'Cấm xoá: xoá file sao lưu, xoá vĩnh viễn thùng rác, dọn mục cần cân nhắc, xoá toàn bộ sổ, xoá kết quả đã nạp, dọn thư mục cũ khi di chuyển → phải nhập mật khẩu bảo vệ dữ liệu; nhập sai ghi nhật ký. Thư mục ghi rõ mức bảo vệ; thêm file DOC_TRUOC_KHI_XOA.txt trong thư mục dữ liệu.', 'Di chuyển dữ liệu sang ổ / thư mục khác: chép toàn bộ, đọc lại so từng byte, khớp 100% mới chuyển, rồi mới dọn thư mục cũ; lỗi giữa chừng thì giữ nguyên thư mục cũ.', 'Cấp cứu: gói cứu hộ (tải / mở), file so_thu.json bị xoá ngoài tool thì tự ghi lại ngay và báo; thư mục bị xoá / đổi tên / ổ đầy được báo rõ lý do; thanh cấp cứu khi tool lỗi khởi động; lưu ngay khi thu nhỏ / rời cửa sổ.', 'Chọn thư mục mở thẳng tại thư mục đang dùng; lần đầu mở tool hỏi nơi lưu; cảnh báo khi chọn Tải xuống / Desktop / Tài liệu.']],
   ['3.16.1', '07/12/2026', ['DS thu phí: cột SĐT có chữ “A HOÀI” (vd “A HOÀI ( LỖI TB XE)”) là tách sang sheet A HOÀI. L+H cũ = thi trước 01/07/2026 và 2 kỳ 02/07/2026, 25/07/2026; L+H sau = các kỳ từ 01/07/2026 trở đi (trừ 2 kỳ đó).']],
   ['3.16.0', '07/12/2026', ['Tab Đăng ký thi lại: nút “Xuất DS thu phí” — file tổng hợp tiền của đợt gồm 7 sheet: toàn bộ khoá (tổng phí phát sinh, đã thu, chưa thu), PHÚC thu (trừ A HOÀI), SH lại L+H cũ (trượt đến 25/07/2026), SH lại L+H sau 25/07/2026, SH lại H, SH lại L, A HOÀI (sheet riêng, đánh số lại). Ô phí trống tô vàng, phí chưa thu chữ đỏ.']],

@@ -232,27 +232,49 @@ async function walkDir(dir, base = '', out = []){
 }
 const sameBytes = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
 function mvShow(html){ let ov = $('#mvOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'mvOv'; document.body.appendChild(ov); } ov.hidden = !html; ov.innerHTML = html ? `<div class="mv-box">${html}</div>` : ''; }
+const pickErr = e => e && e.name === 'AbortError' ? null : `<p>Trình duyệt không mở được hộp chọn thư mục.</p><p class="small mono">${esc((e && (e.name + ': ' + e.message)) || e)}</p><p class="small">Thường do: mở tool bằng trình duyệt không phải Chrome / Edge, hoặc chọn thư mục hệ thống bị Chrome chặn (gốc ổ C:, Windows, Program Files, thư mục người dùng). Hãy tạo một thư mục con riêng, vd. <span class="mono">E:\SoSatHachA1</span>, rồi chọn thư mục đó.</p>`;
 window.moveData = () => {
   if (FS.others.length) return blockMsg('Đang có máy khác mở cùng thư mục', `<p>Các máy đang mở: <b>${FS.others.map(o => esc(o.name + (o.user ? ' (' + o.user + ')' : ''))).join(', ')}</b>.</p><p class="small">Lý do chặn: nếu chuyển lúc này, máy kia vẫn ghi vào thư mục cũ → dữ liệu bị tách làm 2 nơi. Đóng tool ở các máy đó, đợi 3 phút rồi làm lại. Sau khi chuyển, các máy khác phải chọn lại thư mục mới.</p>`);
   if (!FS.ready() || FS.err) return blockMsg('Chưa di chuyển được', `<p>${FS.err ? 'Thư mục hiện tại đang lỗi: ' + esc(FS.err) + '. Xử lý lỗi trước (hoặc chọn lại thư mục).' : 'Chưa mở thư mục dữ liệu.'}</p>`);
   dialog(`<h2>Di chuyển dữ liệu sang ổ / thư mục khác</h2>
-    <ol class="small" style="padding-left:18px;margin:6px 0"><li>Chọn thư mục mới (nên là thư mục trống, vd. <span class="mono">E:\\SoSatHachA1</span>).</li><li>Tool <b>chép toàn bộ</b> dữ liệu và sao lưu sang đó, <b>đọc lại so từng byte</b> với bản gốc.</li><li>Đủ và khớp 100% mới chuyển sang dùng thư mục mới.</li><li>Sau đó mới dọn thư mục cũ (nếu chọn bên dưới). Lỗi ở bất kỳ bước nào: dừng lại, thư mục cũ giữ nguyên.</li></ol>
-    <div class="alert small">Mất điện giữa chừng: thư mục cũ vẫn nguyên vẹn và vẫn là nơi đang dùng. Không tắt máy, không rút ổ khi đang chạy.</div>
-    <label class="small" style="display:flex;gap:6px;margin-top:8px"><input type="checkbox" id="mvClean" checked> Sau khi chuyển thành công, dọn các file đã chép khỏi thư mục cũ</label>`, () => {
-    const clean = $('#mvClean').checked;
-    (clean ? (f => guardDelete('Di chuyển dữ liệu và dọn thư mục cũ', f, 'Sau khi chép và kiểm tra xong, tool sẽ xoá các file ở thư mục cũ. Chỉ xoá file đã chép khớp 100%.')) : (f => f()))(() => doMove(clean));
-  }, 'Chọn thư mục mới…');
+    <p class="small">Đang dùng: <b class="mono">${esc(dirPathOf() || FS.dir.name)}</b></p>
+    <ol class="small" style="padding-left:18px;margin:6px 0"><li>Bấm nút bên dưới, chọn thư mục mới (nên là thư mục trống, vd. <span class="mono">E:\\SoSatHachA1</span>) rồi bấm <b>Cho phép / Lưu thay đổi</b> khi Chrome hỏi quyền.</li><li>Tool <b>chép toàn bộ</b> dữ liệu + sao lưu sang đó, <b>đọc lại so từng byte</b> với bản gốc.</li><li>Đủ và khớp 100% mới chuyển sang dùng thư mục mới, rồi mới dọn thư mục cũ.</li></ol>
+    <div class="alert small">Lỗi hoặc mất điện giữa chừng: thư mục cũ vẫn nguyên vẹn và vẫn là nơi đang dùng.</div>
+    <label class="small" style="display:flex;gap:6px;margin-top:8px"><input type="checkbox" id="mvClean" checked> Sau khi chuyển thành công, dọn các file đã chép khỏi thư mục cũ (cần mật khẩu bảo vệ)</label>
+    <div class="row" style="margin-top:12px"><button type="button" class="b p" id="mvPickBtn" onclick="mvPick()">📁 Chọn thư mục mới…</button></div>`, () => {}, 'Huỷ');
+  const ok = $('#dlgOk'); if (ok) ok.previousElementSibling.remove();
 };
-async function doMove(clean){
-  let nd; try { nd = await window.showDirectoryPicker({ id: 'soA1move', mode: 'readwrite', startIn: FS.dir }); } catch(e){ return; }
+/* Gọi thẳng trong sự kiện bấm nút → trình duyệt chắc chắn cho mở hộp chọn thư mục */
+window.mvPick = () => {
+  const clean = $('#mvClean').checked;
+  window.showDirectoryPicker({ id: 'soA1move', mode: 'readwrite', startIn: FS.dir }).catch(e => { if (e && e.name === 'TypeError') return window.showDirectoryPicker({ id: 'soA1move', mode: 'readwrite' }); throw e; })
+    .then(async nd => {
+      try { if ((await nd.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await nd.requestPermission({ mode: 'readwrite' })) !== 'granted') { $('#dlg').close(); return blockMsg('Chưa có quyền ghi', `<p>Chrome chưa cho phép ghi vào <b>${esc(nd.name)}</b>. Làm lại và bấm <b>Cho phép</b> / <b>Lưu thay đổi</b> khi được hỏi.</p>`); } } catch(e){}
+      $('#dlg').close(); setTimeout(() => mvConfirm(nd, clean), 0);
+    }, e => { const m = pickErr(e); if (m) { $('#dlg').close(); setTimeout(() => blockMsg('Không mở được hộp chọn thư mục', m), 0); } });
+};
+async function mvConfirm(nd, clean){
   const od = FS.dir, odName = dirPathOf() || od.name;
-  if (await nd.isSameEntry(od)) return blockMsg('Trùng thư mục', '<p>Thư mục mới trùng thư mục đang dùng.</p>');
+  if (await nd.isSameEntry(od)) return blockMsg('Trùng thư mục', '<p>Thư mục mới trùng thư mục đang dùng. Chọn thư mục khác.</p>');
   if (await od.resolve(nd)) return blockMsg('Không chọn được', '<p>Thư mục mới nằm <b>bên trong</b> thư mục dữ liệu hiện tại. Chọn thư mục ở chỗ khác.</p>');
   if (await nd.resolve(od)) return blockMsg('Không chọn được', '<p>Thư mục hiện tại đang nằm <b>bên trong</b> thư mục mới. Chọn hoặc tạo một thư mục riêng.</p>');
   if (CLOUD.dir && await nd.isSameEntry(CLOUD.dir)) return blockMsg('Đây là thư mục Cloud', '<p>Chọn thư mục khác thư mục Cloud.</p>');
   if (await FS.readText(nd, 'so_thu.json')) return blockMsg('Thư mục mới đã có dữ liệu', `<p>Trong <b>${esc(nd.name)}</b> đã có <span class="mono">so_thu.json</span>. Tool không chép đè để tránh mất dữ liệu. Chọn thư mục trống.</p>`);
   let other = 0; for await (const [n] of nd.entries()) if (n !== '_DANG_CHUYEN_DU_LIEU.json') other++;
-  if (other && !await new Promise(r => dialog(`<h2>Thư mục mới không trống</h2><p class="small"><b>${esc(nd.name)}</b> đang có ${other} mục khác. Tool chỉ thêm file của mình, không đụng tới file khác.</p>`, () => r(true), 'Vẫn chép vào đây'))) return;
+  const list = await walkDir(od), files = list.filter(x => !x.dir); let size = 0; for (const f of files) { try { size += (await f.h.getFile()).size; } catch(e){} }
+  dialog(`<h2>Xác nhận di chuyển dữ liệu</h2>
+    <table><tr><td>Từ</td><td class="mono"><b>${esc(odName)}</b></td></tr><tr><td>Sang</td><td class="mono"><b>${esc(nd.name)}</b></td></tr><tr><td>Sẽ chép</td><td>${files.length} file · ${fmtSize(size)}</td></tr><tr><td>Thư mục cũ</td><td>${clean ? '<b class="r-T">dọn sau khi chép khớp 100%</b>' : 'giữ nguyên'}</td></tr></table>
+    ${other ? `<div class="alert small" style="margin-top:8px">Thư mục mới đang có ${other} mục khác: tool chỉ thêm file của mình, không đụng tới.</div>` : ''}
+    ${clean ? '<label class="f" style="margin-top:10px">Mật khẩu bảo vệ dữ liệu (để dọn thư mục cũ)<input type="password" id="pgPw" autocomplete="off" inputmode="numeric"></label>' : ''}
+    <p class="small r-T" style="margin-top:8px">Trong lúc chạy: không tắt máy, không đóng tool, không rút ổ.</p>`, () => {
+    if (clean && !checkProtectPw($('#pgPw').value)) { logA('Nhập sai mật khẩu bảo vệ dữ liệu', '', '', 'Di chuyển dữ liệu + dọn thư mục cũ'); save(); return blockMsg('Sai mật khẩu bảo vệ', '<p>Chưa di chuyển gì. Làm lại, hoặc bỏ chọn “dọn thư mục cũ” nếu không có mật khẩu.</p>'); }
+    if (clean) logA('Mở khoá thao tác được bảo vệ', '', '', 'Di chuyển dữ liệu + dọn thư mục cũ');
+    doMove(nd, clean);
+  }, 'Bắt đầu di chuyển');
+  setTimeout(() => { const e = $('#pgPw'); if (e) e.focus(); }, 50);
+}
+async function doMove(nd, clean){
+  const od = FS.dir, odName = dirPathOf() || od.name;
   FS.moving = true; renderSaveChip(); const t0 = Date.now(); let step = 'chuẩn bị';
   try {
     mvShow('<h3>Đang lưu bản mới nhất…</h3>');
