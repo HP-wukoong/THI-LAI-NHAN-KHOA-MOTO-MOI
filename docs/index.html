@@ -188,6 +188,17 @@ tr.kbs td{background:var(--warn-bg)}
 .savechip{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font);border-radius:16px;padding:4px 11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .savechip i{width:8px;height:8px;border-radius:50%;background:var(--warn)} .savechip.ok i{background:var(--ok)} .savechip.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)} .savechip.bad i{background:var(--bad);animation:blink 1s infinite}
 .savechip b{font-weight:700;color:var(--brand)}
+.savechip.busy i{background:var(--brand);animation:blink 1s infinite} .savechip.off{color:var(--muted)} .savechip.off i{background:#bbb} .savechip.warn{border-color:var(--warn)} .savechip.ok{border-color:var(--ok);color:var(--ok)}
+.dc{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.dc-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)} .dc-card.ok{border-color:var(--ok)} .dc-card.bad{border-color:var(--bad);background:var(--bad-bg)}
+.dc-h{font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap} .dc-v{font-size:14px;font-weight:700;margin:6px 0 2px;word-break:break-all} .dc-card .row{margin-top:8px;gap:6px}
+.dc-warn{display:grid;gap:6px;margin-top:10px} .dc-w{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:var(--bg);display:grid;gap:4px;justify-items:start}
+.dc-w.bad{border-color:var(--bad);background:var(--bad-bg)} .dc-w.warn{border-color:var(--warn);background:var(--warn-bg)} .dc-w.info{border-color:var(--brand)}
+dialog.wide{width:min(1040px,95vw);max-width:95vw}
+#mvOv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:grid;place-items:center} #mvOv[hidden]{display:none}
+.mv-box{background:var(--card,#fff);color:var(--ink);padding:20px 24px;border-radius:12px;min-width:420px;max-width:90vw}
+.mv-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0} .mv-bar i{display:block;height:100%;background:var(--ok)}
+#crashBar{position:fixed;left:0;right:0;top:0;z-index:10000;background:#b00020;color:#fff;padding:10px 16px;font:14px/1.4 system-ui} #crashBar button{margin-left:8px}
 @keyframes blink{50%{opacity:.25}}
 .vbtns{display:inline-flex;border:1px solid var(--line);border-radius:16px;overflow:hidden} .vbtns button{border:0;background:var(--bg);color:var(--ink);font:700 12px var(--font);padding:4px 10px;cursor:pointer} .vbtns button.on{background:var(--ink);color:var(--panel)}
 #lockScreen{position:fixed;inset:0;z-index:50;background:rgba(10,22,34,.92);display:grid;place-items:center}
@@ -256,6 +267,21 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
 </style>
 </head>
 <body>
+<script>
+/* Lưới an toàn: tool lỗi khi khởi động → hiện thanh đỏ, cho tải dữ liệu cấp cứu (đọc thẳng bộ nhớ trình duyệt) */
+(function(){ var shown = false;
+  function dl(name, txt){ var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  window.__rescueRaw = function(){ var st = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), ls = null; try { ls = localStorage.getItem('soSatHachA1.v1'); } catch(e){}
+    if (ls) dl('CAP_CUU_trinh_duyet_' + st + '.json', ls);
+    try { var q = indexedDB.open('soSatHachA1'); q.onsuccess = function(){ try { var g = q.result.transaction('kv').objectStore('kv').get('state'); g.onsuccess = function(){ if (g.result) dl('CAP_CUU_indexeddb_' + st + '.json', JSON.stringify(g.result)); else if (!ls) alert('Không tìm thấy dữ liệu trong trình duyệt. Dữ liệu vẫn nằm trong thư mục lưu trên ổ đĩa.'); }; } catch(e){} }; } catch(e){} };
+  function bar(msg){ if (shown || window.__appReady) return; shown = true; var b = document.createElement('div'); b.id = 'crashBar';
+    b.innerHTML = '<b>Tool gặp lỗi khi khởi động.</b> Dữ liệu trong thư mục lưu trên ổ đĩa KHÔNG bị ảnh hưởng. <button onclick="__rescueRaw()">Tải dữ liệu cấp cứu</button> <button onclick="location.reload()">Tải lại</button><div style="font-size:12px;opacity:.85">' + String(msg).replace(/</g, '&lt;') + '</div>';
+    (document.body || document.documentElement).appendChild(b); }
+  window.addEventListener('error', function(e){ bar(e.message || e); });
+  window.addEventListener('unhandledrejection', function(e){ bar((e.reason && e.reason.message) || e.reason); });
+  if (location.hash === '#cuuho') window.addEventListener('DOMContentLoaded', function(){ window.__appReady = false; bar('Chế độ cấp cứu (#cuuho)'); });
+})();
+</script>
 <div class="app">
 <aside id="side">
   <div class="brand"><div class="logo">A1</div><div><b>A1 CƠ SỞ HOÀI NHƠN</b><span>Quản lý sát hạch lại mô tô · <b id="appVer" style="display:inline;font-size:11px;color:var(--warn)"></b></span></div></div>
@@ -630,6 +656,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
 </section>
 
 <section class="tab" id="t-data">
+  <div class="panel"><h2>Dữ liệu &amp; an toàn</h2><div id="dcPanel"></div></div>
   <div class="grid2">
     <div class="panel">
       <h2>1. File kết quả sát hạch</h2>
@@ -639,11 +666,9 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
       <div class="row" style="margin-top:8px"><button class="b" id="hClear">Xoá dữ liệu kết quả đã nạp</button></div>
     </div>
     <div class="panel">
-      <h2>2. Nơi lưu dữ liệu</h2>
-      <div id="fsInfo" class="small"></div>
-      <div class="row" style="margin-top:8px"><button class="b w" id="fsPick">Chọn thư mục lưu dữ liệu</button></div>
-      <p class="small muted">Chọn một thư mục trên máy (vd. <span class="mono">D:\SoSatHachA1</span>). Tool tự ghi vào đó mỗi khi có thay đổi: <span class="mono">so_thu.json</span> (hồ sơ, đăng ký, tiền thu), <span class="mono">ket_qua_sat_hach.json</span> (file kết quả đã nạp) và mỗi ngày một bản trong <span class="mono">sao_luu\</span>. Xoá lịch sử trình duyệt hay cài lại máy thì chỉ cần chọn lại đúng thư mục này. Cần Chrome hoặc Edge.</p>
-      <h3>Sao lưu thủ công ra Excel</h3>
+      <h2>2. Sao lưu thủ công ra Excel</h2>
+      <div id="fsInfo" hidden></div><button id="fsPick" hidden></button>
+      <p class="small muted" style="margin-top:0">Nơi lưu, Cloud, di chuyển dữ liệu, cấp cứu: xem bảng <b>Dữ liệu &amp; an toàn</b> ở đầu trang.</p>
       <div class="row"><button class="b" id="bkExport">Sao lưu ra Excel</button><label class="b" style="cursor:pointer">Mở file sao lưu<input type="file" id="bkImport" accept=".xlsx" hidden></label></div>
       <div id="bkMsg" class="small" style="margin-top:6px"></div>
     </div>
@@ -4045,9 +4070,9 @@ async function renderBkManager(){
   for (const [path, name, desc, keep] of BM_DIRS) { const fs = await listDir(path); const files = (fs || []).filter(f => path || /\.json$/.test(f.name));
     rows.push({ path, name, desc, keep, n: files.length, size: files.reduce((a, f) => a + f.size, 0), last: files[0] ? files[0].at : 0, exists: !!fs }); }
   const snaps = (await IDB.get('snapIdx')) || [];
-  $('#bmTree').innerHTML = `<table><tr><th>Thư mục con</th><th>Chứa gì</th><th>Lưu giữ</th><th class="num">Số file</th><th class="num">Dung lượng</th><th>Mới nhất</th><th></th></tr>
-    ${rows.map(r => `<tr class="${bmCur === r.path ? 'sel' : ''}"><td><b>${esc(r.name)}</b><div class="small mono muted">${esc((dirPathOf() || FS.dir.name).replace(/[\\/]+$/, ''))}${r.path ? '\\' + esc(r.path.replace(/\//g, '\\')) : ''}</div></td><td class="small" style="white-space:normal;min-width:220px">${esc(r.desc)}</td><td class="small">${esc(r.keep)}</td><td class="num">${r.exists ? r.n : '<span class="muted">chưa có</span>'}</td><td class="num">${r.n ? fmtSize(r.size) : ''}</td><td class="mono small">${r.last ? new Date(r.last).toLocaleString('vi-VN') : ''}</td><td>${r.n ? `<button class="b s" data-bm="${esc(r.path)}">Xem file</button>` : ''}</td></tr>`).join('')}
-    <tr><td><b>Bản chụp trong trình duyệt</b><div class="small muted">chỉ có trên máy này</div></td><td class="small" style="white-space:normal">Tự chụp mỗi 30 phút, dùng khi chưa có thư mục hoặc thư mục bị mất</td><td class="small">Giữ 48 bản</td><td class="num">${snaps.length}</td><td></td><td class="mono small">${snaps.length ? new Date(snaps[snaps.length - 1].at).toLocaleString('vi-VN') : ''}</td><td>${snaps.length ? '<button class="b s" data-bm="@idb">Xem</button>' : ''}</td></tr></table>`;
+  $('#bmTree').innerHTML = `<table><tr><th>Thư mục con</th><th>Chứa gì</th><th>Mức bảo vệ</th><th>Lưu giữ</th><th class="num">Số file</th><th class="num">Dung lượng</th><th>Mới nhất</th><th></th></tr>
+    ${rows.map(r => `<tr class="${bmCur === r.path ? 'sel' : ''}"><td><b>${esc(r.name)}</b><div class="small mono muted">${esc((dirPathOf() || FS.dir.name).replace(/[\\/]+$/, ''))}${r.path ? '\\' + esc(r.path.replace(/\//g, '\\')) : ''}</div></td><td class="small" style="white-space:normal;min-width:220px">${esc(r.desc)}</td><td>${(t => `<span class="pill ${t[1]}">${t[0]}</span>`)(PROTECT_TXT[PROTECT_LV[r.path] || 'high'])}</td><td class="small">${esc(r.keep)}</td><td class="num">${r.exists ? r.n : '<span class="muted">chưa có</span>'}</td><td class="num">${r.n ? fmtSize(r.size) : ''}</td><td class="mono small">${r.last ? new Date(r.last).toLocaleString('vi-VN') : ''}</td><td>${r.n ? `<button class="b s" data-bm="${esc(r.path)}">Xem file</button>` : ''}</td></tr>`).join('')}
+    <tr><td><b>Bản chụp trong trình duyệt</b><div class="small muted">chỉ có trên máy này</div></td><td class="small" style="white-space:normal">Tự chụp mỗi 30 phút, dùng khi chưa có thư mục hoặc thư mục bị mất</td><td><span class="pill p-cxl">Tự xoay vòng</span></td><td class="small">Giữ 48 bản</td><td class="num">${snaps.length}</td><td></td><td class="mono small">${snaps.length ? new Date(snaps[snaps.length - 1].at).toLocaleString('vi-VN') : ''}</td><td>${snaps.length ? '<button class="b s" data-bm="@idb">Xem</button>' : ''}</td></tr></table>`;
   if (bmCur !== null) renderBmFiles(bmCur);
 }
 async function renderBmFiles(path){
@@ -4070,9 +4095,9 @@ $('#bmFiles').addEventListener('click', async e => {
   const full = (el._path ? el._path + '/' : '') + f.name;
   if (b.dataset.bmv != null) return previewBackupObj({ src: 'disk', path: full, name: f.name, kind: 'Thư mục', at: new Date(f.at).toISOString(), size: f.size, h: f.h });
   if (b.dataset.bmd != null) { const file0 = await f.h.getFile(), file = file0 instanceof Blob ? file0 : new Blob([await file0.text()], { type: 'application/json' }), url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000); logA('Tải file sao lưu', '', '', full); save(); return; }
-  if (b.dataset.bmx != null) requireAdmin('Xoá file sao lưu ' + full, () => dialog(`<h2>Xoá file sao lưu?</h2><p class="mono small">${esc(full)}</p><p class="small muted">Chỉ nên xoá khi chắc chắn không cần. Không khôi phục được.</p>`, async () => {
+  if (b.dataset.bmx != null) { const lv = PROTECT_LV[el._path] || 'high'; return guardDelete('Xoá file ' + full, () => dialog(`<h2>Xoá file sao lưu?</h2><p class="mono small">${esc(full)}</p><p class="small muted">Không khôi phục được.</p>`, async () => {
     try { const d = el._path ? await subNoCreate(el._path) : FS.dir; await d.removeEntry(f.name); logA('Xoá file sao lưu', '', '', full); save(); toast('Đã xoá ' + f.name); } catch(err){ toast('Không xoá được: ' + err.message); }
-    renderBkManager(); }, 'Xoá'));
+    renderBkManager(); }, 'Xoá'), lv === 'high' ? 'File thuộc thư mục <b>CẤP CAO</b> (giữ vĩnh viễn): ' + esc(full) + '. Xoá là mất vĩnh viễn bản sao lưu này.' : ''); }
 });
 $('#bmRefresh').onclick = () => renderBkManager();
 $('#bmNow').onclick = async () => {
@@ -4641,8 +4666,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.16.1', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.17.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.17.0', '18/12/2026', ['Tiêu đề: chip trạng thái dữ liệu (Chưa liên kết / Đang lưu… / Đã liên kết · Đã lưu giờ / LỖI LƯU), chip Cloud và chip cảnh báo; bấm mở bảng “Dữ liệu & an toàn”.', 'Đồng bộ Cloud: liên kết 1 thư mục trong Google Drive / OneDrive trên máy, tool chép bản sao (kèm bản theo ngày) ngay sau mỗi lần lưu, đọc lại kiểm tra mã.', 'Cấm xoá: xoá file sao lưu, xoá vĩnh viễn thùng rác, dọn mục cần cân nhắc, xoá toàn bộ sổ, xoá kết quả đã nạp, dọn thư mục cũ khi di chuyển → phải nhập mật khẩu bảo vệ dữ liệu; nhập sai ghi nhật ký. Thư mục ghi rõ mức bảo vệ; thêm file DOC_TRUOC_KHI_XOA.txt trong thư mục dữ liệu.', 'Di chuyển dữ liệu sang ổ / thư mục khác: chép toàn bộ, đọc lại so từng byte, khớp 100% mới chuyển, rồi mới dọn thư mục cũ; lỗi giữa chừng thì giữ nguyên thư mục cũ.', 'Cấp cứu: gói cứu hộ (tải / mở), file so_thu.json bị xoá ngoài tool thì tự ghi lại ngay và báo; thư mục bị xoá / đổi tên / ổ đầy được báo rõ lý do; thanh cấp cứu khi tool lỗi khởi động; lưu ngay khi thu nhỏ / rời cửa sổ.', 'Chọn thư mục mở thẳng tại thư mục đang dùng; lần đầu mở tool hỏi nơi lưu; cảnh báo khi chọn Tải xuống / Desktop / Tài liệu.']],
   ['3.16.1', '07/12/2026', ['DS thu phí: cột SĐT có chữ “A HOÀI” (vd “A HOÀI ( LỖI TB XE)”) là tách sang sheet A HOÀI. L+H cũ = thi trước 01/07/2026 và 2 kỳ 02/07/2026, 25/07/2026; L+H sau = các kỳ từ 01/07/2026 trở đi (trừ 2 kỳ đó).']],
   ['3.16.0', '07/12/2026', ['Tab Đăng ký thi lại: nút “Xuất DS thu phí” — file tổng hợp tiền của đợt gồm 7 sheet: toàn bộ khoá (tổng phí phát sinh, đã thu, chưa thu), PHÚC thu (trừ A HOÀI), SH lại L+H cũ (trượt đến 25/07/2026), SH lại L+H sau 25/07/2026, SH lại H, SH lại L, A HOÀI (sheet riêng, đánh số lại). Ô phí trống tô vàng, phí chưa thu chữ đỏ.']],
   ['3.15.1', '07/12/2026', ['Quầy tra cứu: thêm ô “Ngày thi” — khi tìm theo họ tên chọn một kỳ đã nạp / đợt thi lại để chỉ hiện người thi hoặc đăng ký ở ngày đó, kèm kết quả kỳ đó (Đạt/Trượt/Vắng/ĐK thi lại/Hoãn). Gõ số CCCD đầy đủ thì bỏ qua ô này.']],
@@ -8062,6 +8088,313 @@ function exportFeeBook(){
 }
 $('#tlExportFee').onclick = () => exportFeeBook();
 
+/* =====================================================================
+   AN TOÀN DỮ LIỆU
+   - Trạng thái lưu trên tiêu đề: đã liên kết / đang lưu / đã lưu / lỗi + đồng bộ Cloud
+   - Đồng bộ bản sao sang thư mục Cloud (Google Drive / OneDrive for Desktop) ngay sau mỗi lần lưu
+   - Cấm xoá dữ liệu cấp cao: phải nhập mật khẩu bảo vệ
+   - Đường lui cấp cứu: gói cứu hộ, tự ghi lại khi file chính bị xoá ngoài tool, khôi phục
+   - Di chuyển dữ liệu sang ổ / thư mục khác: CHÉP + KIỂM TRA TỪNG BYTE trước, chuyển, rồi mới dọn chỗ cũ
+   ===================================================================== */
+const PROTECT_HASH = '195911334660b462d44fdc16debd633a1f7b640263fa8062b3ae6a54f7fbd3e2';
+const checkProtectPw = pw => sha256('SoA1.baove|' + String(pw || '').trim()) === PROTECT_HASH;
+function guardDelete(label, fn, danger){
+  dialog(`<h2>🔒 Dữ liệu được bảo vệ</h2><p>Thao tác: <b>${esc(label)}</b></p>
+    <div class="alert bad small">${danger || 'Thao tác này xoá dữ liệu cần giữ lại. Chỉ người có <b>mật khẩu bảo vệ dữ liệu</b> mới làm được; mọi lần nhập (đúng hay sai) đều ghi nhật ký.'}</div>
+    <label class="f" style="margin-top:8px">Mật khẩu bảo vệ dữ liệu<input type="password" id="pgPw" autocomplete="off" inputmode="numeric"></label>`, () => {
+    if (!checkProtectPw($('#pgPw').value)) { logA('Nhập sai mật khẩu bảo vệ dữ liệu', '', '', label); save(); return blockMsg('Sai mật khẩu bảo vệ', `<p>Không thực hiện: <b>${esc(label)}</b>.</p><p class="small muted">Lần nhập sai đã được ghi vào nhật ký.</p>`); }
+    logA('Mở khoá thao tác được bảo vệ', '', '', label); fn();
+  }, 'Xác nhận xoá');
+  setTimeout(() => { const e = $('#pgPw'); if (e) e.focus(); }, 50);
+}
+/* Mức bảo vệ của từng thư mục con */
+const PROTECT_LV = { '': 'core', 'sao_luu/thang': 'high', 'sao_luu/thu_cong': 'high', 'sao_luu/truoc_khoi_phuc': 'high', 'sao_luu/hong': 'high', 'sao_luu': 'high', 'nhat_ky': 'high', 'sao_luu/gio': 'norm', 'sao_luu/ngay': 'norm', 'sao_luu/ket_qua': 'norm' };
+const PROTECT_TXT = { core: ['CẤM XOÁ', 'p-due'], high: ['CẤP CAO · cần mật khẩu', 'p-part'], norm: ['Tự xoay vòng · xoá tay cần mật khẩu', 'p-cxl'] };
+
+/* ---------------- Trạng thái lưu ---------------- */
+Object.assign(FS, { ver: 0, savedVer: 0, dirtySince: 0, errKind: '', missingAt: 0, moving: false });
+const fsDirty = () => FS.ver > FS.savedVer;
+{ const o = save; save = function(){ FS.ver++; if (!FS.dirtySince) FS.dirtySince = Date.now(); const r = o.apply(this, arguments); renderSaveChip(); return r; }; }
+const errKindOf = m => /could not be found|NotFound|không tìm thấy/i.test(m || '') ? 'gone' : /permission|NotAllowed|not allowed|quyền/i.test(m || '') ? 'perm' : /quota|space|disk full|đầy/i.test(m || '') ? 'full' : m ? 'other' : '';
+{ const o = FS.writeState;
+  FS.writeState = async function(){
+    if (this.moving) { this.again = true; return; }
+    const was = this.writing, v = this.ver; if (!was) { this.busy = true; renderSaveChip(); }
+    await o.call(this);
+    if (was) return;
+    this.busy = false; this.errKind = errKindOf(this.err);
+    if (!this.err) { this.savedVer = Math.max(this.savedVer, v); if (!fsDirty()) this.dirtySince = 0; this.missingAt = 0; CLOUD.mirror(); folderReadme(); }
+    renderFs();
+  }; }
+{ const o = FS.writeHist; FS.writeHist = async function(){ await o.call(this); if (!this.err) CLOUD.mirror(); }; }
+{ const o = FS.schedule; FS.schedule = function(){ if (this.moving) return; return o.call(this); }; }
+{ const o = FS.poll; FS.poll = async function(){ if (this.moving) return; return o.call(this); }; }
+
+/* File chính bị xoá / thư mục bị đổi tên ngoài tool → ghi lại ngay từ dữ liệu đang mở + báo nguy hiểm */
+async function checkPresence(){
+  if (!FS.ready() || FS.writing || FS.moving || !FS.baseHash) return;
+  try { await FS.dir.getFileHandle('so_thu.json'); return; } catch(e){ if (e.name !== 'NotFoundError') return; }
+  let dirGone = false; try { for await (const k of FS.dir.keys()) break; } catch(e){ dirGone = true; }
+  if (dirGone) { FS.err = 'Không tìm thấy thư mục dữ liệu ' + FS.dir.name + ' (could not be found): đã bị xoá, đổi tên hoặc chuyển đi'; FS.errKind = 'gone'; renderFs(); return; }
+  if (FS.missingAt) return;
+  FS.missingAt = Date.now(); logA('CẢNH BÁO: file dữ liệu chính bị xoá ngoài tool', '', '', FS.dir.name + '/so_thu.json — đã ghi lại từ dữ liệu đang mở');
+  FS.ver++; await FS.writeState();
+  blockMsg('⚠ File dữ liệu chính vừa bị xoá', `<p>File <span class="mono">so_thu.json</span> trong thư mục <b>${esc(FS.dir.name)}</b> vừa bị <b>xoá hoặc di chuyển bằng File Explorer / phần mềm khác</b> (không phải trong tool).</p>
+    <p>${FS.err ? `<b class="r-T">Tool KHÔNG ghi lại được: ${esc(FS.err)}</b>` : 'Tool đã <b>ghi lại ngay</b> từ dữ liệu đang mở, không mất gì.'}</p>
+    <p class="small">Lý do nguy hiểm: nếu tắt tool trước khi ghi lại, lần mở sau sẽ không còn dữ liệu trong thư mục. Đừng xoá các file / thư mục trong thư mục dữ liệu bằng tay — xem file <span class="mono">DOC_TRUOC_KHI_XOA.txt</span> trong thư mục.</p>`);
+}
+setInterval(checkPresence, 15e3);
+/* Lưu ngay khi rời cửa sổ / thu nhỏ trình duyệt */
+document.addEventListener('visibilitychange', () => { if (document.hidden && FS.ready() && fsDirty()) { clearTimeout(FS.t); FS.writeState(); } });
+window.addEventListener('beforeunload', e => { if (FS.ready() && !FS.err && (fsDirty() || FS.writing || FS.moving)) { if (!FS.moving) FS.writeState(); e.preventDefault(); e.returnValue = 'Dữ liệu đang được lưu, chờ vài giây rồi đóng.'; } });
+
+/* Ghi hướng dẫn vào thư mục dữ liệu (người mở bằng File Explorer đọc được) */
+let readmeDone = false;
+async function folderReadme(){
+  if (readmeDone || !FS.ready()) return; readmeDone = true;
+  const txt = `THƯ MỤC DỮ LIỆU - SỔ SÁT HẠCH A1 (${ORG_SITE})\r\n\r\nKHÔNG XOÁ, KHÔNG ĐỔI TÊN, KHÔNG DI CHUYỂN CÁC FILE / THƯ MỤC TRONG ĐÂY BẰNG TAY.\r\nMuốn chuyển sang ổ khác: mở tool > Dữ liệu > "Di chuyển dữ liệu sang ổ / thư mục khác".\r\nMuốn xoá: làm trong tool, cần mật khẩu bảo vệ dữ liệu.\r\n\r\nCẤM XOÁ:\r\n  so_thu.json              hồ sơ, đăng ký, tiền thu, đợt thi (bản đang dùng)\r\n  ket_qua_sat_hach.json    kết quả sát hạch đã nạp\r\nCẤP CAO (giữ vĩnh viễn):\r\n  sao_luu\\thang  sao_luu\\thu_cong  sao_luu\\truoc_khoi_phuc  sao_luu\\hong  nhat_ky\r\nTỰ XOAY VÒNG (tool tự dọn):\r\n  sao_luu\\gio (72 bản)  sao_luu\\ngay (180 bản)  sao_luu\\ket_qua (15 bản)\r\nTẠM:\r\n  dang_mo    dấu máy đang mở tool\r\n\r\nCẤP CỨU: mở tool > Dữ liệu > Khôi phục, hoặc mở "gói cứu hộ" (CUU_HO_...json).\r\n`;
+  try { const cur = await FS.readText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt'); if (cur !== txt) await FS.writeText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt', txt); } catch(e){}
+}
+
+/* ---------------- ĐỒNG BỘ CLOUD (thư mục Google Drive / OneDrive trên máy) ---------------- */
+const CLOUD = { dir: null, perm: 'none', last: null, err: null, busy: false, again: false, histAt: null,
+  ready(){ return !!(this.dir && this.perm === 'granted'); },
+  async boot(){ if (!FS.supported) return; const d = await IDB.get('cloudDir'); if (!d) return; this.dir = d; try { this.perm = await d.queryPermission({ mode: 'readwrite' }); } catch(e){ this.perm = 'prompt'; } try { const l = localStorage.getItem('soA1.cloudLast'); if (l) this.last = new Date(l); } catch(e){} if (this.ready()) this.mirror(); },
+  async reconnect(){ if (!this.dir) return this.pick(); try { this.perm = await this.dir.requestPermission({ mode: 'readwrite' }); } catch(e){ this.perm = 'denied'; } renderFs(); if (this.ready()) await this.mirror(true); },
+  async pick(){
+    if (!FS.ready()) return blockMsg('Chưa liên kết thư mục dữ liệu', '<p>Liên kết thư mục dữ liệu trên máy trước, sau đó mới liên kết Cloud (Cloud là bản sao của thư mục dữ liệu).</p>');
+    let d; try { d = await window.showDirectoryPicker({ id: 'soA1cloud', mode: 'readwrite', startIn: this.dir || 'documents' }); } catch(e){ return; }
+    if (await d.isSameEntry(FS.dir)) return blockMsg('Trùng thư mục dữ liệu', '<p>Thư mục Cloud phải <b>khác</b> thư mục dữ liệu. Chọn thư mục nằm trong Google Drive / OneDrive, ví dụ <span class="mono">G:\\My Drive\\SoSatHachA1_SaoLuu</span>.</p>');
+    if (await FS.dir.resolve(d)) return blockMsg('Không chọn được', '<p>Thư mục Cloud đang nằm <b>bên trong</b> thư mục dữ liệu. Chọn thư mục nằm trong Google Drive / OneDrive.</p>');
+    if (await d.resolve(FS.dir)) return blockMsg('Thư mục dữ liệu đã nằm trong thư mục này', '<p>Thư mục dữ liệu đã nằm trong thư mục bạn chọn, nên nếu đó là Google Drive / OneDrive thì dữ liệu <b>đã tự đồng bộ</b>. Muốn có thêm bản sao riêng, chọn một thư mục khác bên ngoài.</p>');
+    const ex = await FS.readText(d, 'so_thu.json');
+    if (ex) { const u = await unpackState(ex); if (u.ok && u.head.machine && u.head.machine !== MACHINE && (u.head.savedAt || '') > (S.savedAt || '')) return blockMsg('Thư mục Cloud đang chứa dữ liệu mới hơn', `<p>Trong thư mục này có <span class="mono">so_thu.json</span> do <b>${esc(u.head.machineName || u.head.machine)}</b> lưu lúc ${new Date(u.head.savedAt).toLocaleString('vi-VN')}, mới hơn dữ liệu đang mở.</p><p class="small">Tool không ghi đè để tránh mất dữ liệu. Chọn thư mục khác, hoặc mở dữ liệu đó bằng “Khôi phục”.</p>`); }
+    this.dir = d; this.perm = 'granted'; this.err = null; await IDB.put('cloudDir', d);
+    if (ex) { try { const s = await FS.subOf(d, 'sao_luu_ngay'); await FS.writeText(s, `so_thu_truoc_lien_ket_${stamp()}.json`, ex); } catch(e){} }
+    logA('Liên kết thư mục Cloud', '', '', d.name); save(); await this.mirror(true); toast('Đã liên kết Cloud: ' + d.name);
+  },
+  unlink(){ dialog(`<h2>Bỏ liên kết Cloud?</h2><p class="small">Tool ngừng chép bản sao sang <b>${esc(this.dir ? this.dir.name : '')}</b>. Các file đã chép vẫn còn nguyên trong đó.</p>`, async () => { logA('Bỏ liên kết thư mục Cloud', '', '', this.dir ? this.dir.name : ''); this.dir = null; this.perm = 'none'; this.err = null; await IDB.put('cloudDir', null); save(); renderFs(); }, 'Bỏ liên kết'); },
+  async mirror(force){
+    if (!this.ready() || !FS.ready()) return;
+    if (this.busy) { this.again = true; return; }
+    this.busy = true; renderSaveChip();
+    try {
+      if (encOn() && !CRY.key) throw new Error('đang bật mã hoá nhưng chưa nhập mật khẩu dữ liệu');
+      const pk = await packState(S);
+      await FS.writeText(this.dir, 'so_thu.json', pk.text);
+      const back = await FS.readText(this.dir, 'so_thu.json'), chk = back && await unpackState(back);
+      if (!chk || !chk.ok || chk.head.sha256 !== pk.hash) throw new Error('đọc lại bản trên Cloud không khớp mã kiểm tra');
+      const sd = await FS.subOf(this.dir, 'sao_luu_ngay'); await FS.writeText(sd, `so_thu_${todayISO()}.json`, pk.text); await FS.prune(sd, 60);
+      if (H.at && (force || this.histAt !== H.at)) { const ht = await FS.readText(FS.dir, 'ket_qua_sat_hach.json'); if (ht) await FS.writeText(this.dir, 'ket_qua_sat_hach.json', ht); this.histAt = H.at; }
+      this.last = new Date(); this.err = null; try { localStorage.setItem('soA1.cloudLast', this.last.toISOString()); } catch(e){}
+    } catch(e){ this.err = e.message; if (/permission|NotAllowed/i.test(e.message)) this.perm = 'prompt'; }
+    this.busy = false; renderFs();
+    if (this.again) { this.again = false; setTimeout(() => this.mirror(), 300); }
+  }
+};
+FS.subOf = async (root, path, create = true) => { let d = root; for (const p of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(p, { create }); return d; };
+setInterval(() => { if (CLOUD.ready() && FS.ready() && !FS.err && FS.last && (!CLOUD.last || CLOUD.last < FS.last)) CLOUD.mirror(); }, 60e3);
+
+/* ---------------- CẢNH BÁO NGUY HIỂM (kèm lý do + cách xử lý) ---------------- */
+function dangers(){
+  const L = [], add = (lv, title, why, fix, act) => L.push({ lv, title, why, fix, act });
+  const hhmm = d => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  if (!FS.supported) add('bad', 'Trình duyệt này không lưu được ra ổ đĩa', 'Dữ liệu chỉ nằm trong trình duyệt: xoá lịch sử, đổi máy, cài lại Windows là mất.', 'Mở tool bằng Chrome hoặc Edge.');
+  else if (!FS.dir) add('bad', 'Chưa liên kết thư mục dữ liệu', 'Hồ sơ, tiền thu đang chỉ nằm trong trình duyệt của máy này. Xoá lịch sử duyệt web hoặc hỏng máy là MẤT HẾT.', 'Chọn thư mục lưu (nên ở ổ D: hoặc ổ khác ổ C:).', 'FS.pick()');
+  else if (FS.perm === 'locked') add('bad', 'Dữ liệu đang khoá (mã hoá)', 'Chưa nhập mật khẩu dữ liệu nên tool không đọc / ghi được thư mục.', 'Nhập mật khẩu dữ liệu.', 'FS.reconnect()');
+  else if (FS.perm !== 'granted') add('bad', 'Chưa mở quyền ghi thư mục ' + FS.dir.name, 'Trình duyệt chưa cho phép tool ghi vào thư mục trong lần mở này: thay đổi chỉ nằm trong trình duyệt.', 'Bấm “Mở dữ liệu” và chọn “Cho phép”.', 'FS.reconnect()');
+  if (FS.err) { const k = FS.errKind || errKindOf(FS.err);
+    add('bad', k === 'gone' ? 'Thư mục dữ liệu đã bị xoá / đổi tên / chuyển đi' : k === 'full' ? 'Ổ đĩa đầy, không ghi được' : k === 'perm' ? 'Mất quyền ghi thư mục dữ liệu' : 'Lỗi ghi dữ liệu',
+      (k === 'gone' ? 'Tool không còn tìm thấy thư mục đã liên kết (có thể bị xoá, đổi tên, rút USB / ổ mạng). ' : k === 'full' ? 'Ổ chứa thư mục dữ liệu hết chỗ trống. ' : '') + 'Thay đổi mới CHƯA được ghi ra ổ đĩa (vẫn còn trong trình duyệt). Chi tiết: ' + FS.err,
+      k === 'gone' ? 'Cắm lại ổ / đổi lại tên cũ rồi bấm “Lưu ngay”, hoặc “Chọn lại thư mục” (thư mục mới): tool ghi lại toàn bộ từ dữ liệu đang mở.' : k === 'full' ? 'Giải phóng ổ đĩa hoặc Di chuyển dữ liệu sang ổ khác.' : 'Bấm “Thử lại”.', k === 'gone' ? 'FS.pick()' : 'FS.writeState()'); }
+  if (FS.missingAt) add('bad', 'File so_thu.json vừa bị xoá ngoài tool lúc ' + hhmm(new Date(FS.missingAt)), 'Có người / phần mềm xoá file dữ liệu chính trong thư mục bằng File Explorer.', FS.err ? 'Tool chưa ghi lại được — xem lỗi phía trên.' : 'Tool đã ghi lại từ dữ liệu đang mở. Kiểm tra ai đã xoá.');
+  if (FS.ready() && fsDirty() && FS.dirtySince && Date.now() - FS.dirtySince > 60e3 && !FS.writing) add('warn', 'Có thay đổi chưa ghi ra ổ đĩa hơn 1 phút', 'Thường do lỗi ghi hoặc thư mục bận.', 'Bấm “Lưu ngay”.', 'FS.writeState()');
+  if (FS.newer) add('bad', 'Đang mở bản tool cũ hơn dữ liệu', `Dữ liệu do v${FS.newer} ghi; bản đang mở v${APP_VERSION} không ghi để tránh hỏng dữ liệu.`, 'Mở file tool mới nhất.');
+  if (CLOUD.dir && CLOUD.perm !== 'granted') add('warn', 'Đồng bộ Cloud đang tạm dừng', 'Trình duyệt chưa cho phép ghi thư mục Cloud ' + CLOUD.dir.name + ' trong lần mở này.', 'Bấm “Bật lại Cloud”.', 'CLOUD.reconnect()');
+  else if (CLOUD.err) add('bad', 'Lỗi đồng bộ Cloud', 'Bản sao trên Drive / OneDrive chưa cập nhật: ' + CLOUD.err + '. Nếu máy hỏng, bản trên Cloud sẽ cũ.', 'Kiểm tra Google Drive / OneDrive trên máy còn chạy, rồi “Đồng bộ ngay”.', 'CLOUD.mirror(true)');
+  else if (CLOUD.ready() && FS.last && CLOUD.last && FS.last - CLOUD.last > 30 * 60e3) add('warn', 'Bản trên Cloud cũ hơn 30 phút', 'Lần đồng bộ Cloud cuối ' + CLOUD.last.toLocaleString('vi-VN') + '.', 'Đồng bộ ngay.', 'CLOUD.mirror(true)');
+  if (FS.ready() && !CLOUD.dir) add('info', 'Chưa có bản sao trên Cloud', 'Toàn bộ dữ liệu chỉ nằm trên 1 ổ của máy này: hỏng ổ / mất máy / mã độc tống tiền là mất.', 'Liên kết 1 thư mục trong Google Drive / OneDrive (cài Google Drive cho máy tính).', 'CLOUD.pick()');
+  let rs = ''; try { rs = localStorage.getItem('soA1.rescueAt') || ''; } catch(e){}
+  if (S.regs.length && (!rs || ago(rs) > 30)) add('info', rs ? 'Gói cứu hộ đã cũ hơn 30 ngày' : 'Chưa tải gói cứu hộ lần nào', 'Gói cứu hộ là 1 file chứa toàn bộ dữ liệu, cất ở USB / email để cấp cứu khi cả máy lẫn thư mục đều hỏng.', 'Tải gói cứu hộ, cất ra USB.', 'rescueDownload()');
+  if (FS.moving) add('warn', 'Đang di chuyển dữ liệu', 'Không tắt máy, không đóng tool cho tới khi xong.', '');
+  return L;
+}
+
+/* ---------------- TIÊU ĐỀ: chip trạng thái ---------------- */
+{ const sc = $('#saveChip'); sc.onclick = () => (FS.dir && FS.perm !== 'granted' && FS.perm !== 'locked') ? FS.reconnect() : dataCenter();
+  sc.insertAdjacentHTML('afterend', '<button class="savechip" id="cloudChip" onclick="dataCenter()"></button><button class="savechip bad" id="dangerChip" onclick="dataCenter()" hidden></button>'); }
+renderSaveChip = function(){
+  const el = $('#saveChip'); if (!el) return;
+  const t = d => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  let cls = 'bad', txt = '', tip = '';
+  if (!FS.supported) { txt = 'Trình duyệt không lưu ra ổ đĩa'; tip = 'Dùng Chrome hoặc Edge'; }
+  else if (!FS.dir) { txt = 'CHƯA LIÊN KẾT DỮ LIỆU'; tip = 'Bấm để chọn thư mục lưu dữ liệu'; }
+  else if (FS.perm === 'locked') { txt = 'Dữ liệu đang khoá'; tip = 'Nhập mật khẩu dữ liệu'; }
+  else if (FS.perm !== 'granted') { txt = 'Chưa mở dữ liệu · bấm để mở'; tip = 'Cho phép tool ghi thư mục ' + FS.dir.name; }
+  else if (FS.moving) { cls = 'busy'; txt = 'Đang di chuyển dữ liệu…'; }
+  else if (FS.err) { txt = 'LỖI LƯU · bấm xem lý do'; tip = FS.err; }
+  else if (FS.busy || FS.writing || fsDirty()) { cls = 'busy'; txt = `Đang lưu… · ${FS.dir.name}`; tip = 'Đang ghi vào thư mục ' + FS.dir.name; }
+  else { cls = 'ok'; txt = `Đã liên kết ${FS.dir.name} · Đã lưu ${FS.last ? t(FS.last) : ''}`; tip = (dirPathOf() || FS.dir.name) + (FS.others.length ? ' · đang mở cùng: ' + FS.others.map(o => o.name).join(', ') : ''); }
+  el.className = 'savechip ' + cls; el.innerHTML = `<i></i>${esc(txt)}${FS.others.length && FS.ready() ? ` <b>+${FS.others.length} máy</b>` : ''}`; el.title = tip;
+  const cc = $('#cloudChip'); if (cc) { let c = 'off', x = '☁ Chưa có Cloud', tp = 'Bấm để liên kết thư mục Google Drive / OneDrive';
+    if (CLOUD.dir && CLOUD.perm !== 'granted') { c = 'warn'; x = '☁ Cloud tạm dừng'; tp = 'Bấm “Bật lại Cloud” trong bảng dữ liệu'; }
+    else if (CLOUD.err) { c = 'bad'; x = '☁ Lỗi Cloud'; tp = CLOUD.err; }
+    else if (CLOUD.busy) { c = 'busy'; x = '☁ Đang đồng bộ…'; }
+    else if (CLOUD.ready()) { c = 'ok'; x = '☁ Cloud ' + (CLOUD.last ? CLOUD.last.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'đã liên kết'); tp = 'Bản sao tại ' + CLOUD.dir.name; }
+    cc.className = 'savechip ' + c; cc.innerHTML = `<i></i>${esc(x)}`; cc.title = tp; }
+  const dc = $('#dangerChip'); if (dc) { const d = dangers().filter(x => x.lv !== 'info'); dc.hidden = !d.length; dc.innerHTML = `⚠ ${d.length} cảnh báo`; dc.title = d.map(x => x.title).join('\n'); }
+};
+setInterval(renderSaveChip, 5e3);
+{ const o = renderFs; renderFs = function(){ o.apply(this, arguments);
+  const top = dangers().find(x => x.lv === 'bad'), bar = $('#fsBar');
+  if (top && bar) { bar.className = 'err'; bar.innerHTML = `<b>⚠ ${esc(top.title)}.</b> <span>${esc(top.why)}</span>${top.act ? ` <button class="b s w" onclick="${top.act}">${esc(dangerBtn(top.act))}</button>` : ''}<button class="b s" onclick="dataCenter()">Xem chi tiết</button>`; }
+  if ($('#dcPanel')) $('#dcPanel').innerHTML = dcHtml(false);
+}; }
+const dangerBtn = a => ({ 'FS.pick()': FS.dir ? 'Chọn lại thư mục' : 'Chọn thư mục', 'FS.reconnect()': 'Mở dữ liệu', 'FS.writeState()': 'Thử lại / Lưu ngay', 'CLOUD.reconnect()': 'Bật lại Cloud', 'CLOUD.mirror(true)': 'Đồng bộ ngay', 'CLOUD.pick()': 'Liên kết Cloud', 'rescueDownload()': 'Tải gói cứu hộ' })[a] || 'Xử lý';
+
+/* ---------------- BẢNG DỮ LIỆU (bấm chip trên tiêu đề, và đầu tab Dữ liệu) ---------------- */
+function dcHtml(inDlg){
+  const D = dangers(), p = dirPathOf(), act = (fn, label, cls) => `<button type="button" class="b s ${cls || ''}" onclick="${inDlg ? `dcDo(()=>${fn})` : fn}">${label}</button>`;
+  const st = (ok, txt) => `<span class="pill ${ok === true ? 'p-paid' : ok === false ? 'p-due' : 'p-part'}">${txt}</span>`;
+  const fsOk = FS.ready() && !FS.err, clOk = CLOUD.ready() && !CLOUD.err;
+  return `<div class="dc">
+    <div class="dc-card ${fsOk ? 'ok' : 'bad'}"><div class="dc-h">💾 Thư mục dữ liệu ${fsOk ? st(true, 'ĐÃ LIÊN KẾT') : st(false, FS.dir ? 'CHƯA GHI ĐƯỢC' : 'CHƯA LIÊN KẾT')}</div>
+      <div class="dc-v mono">${FS.dir ? esc(p || FS.dir.name) : '—'}</div>
+      <div class="small muted">${FS.last ? 'Đã lưu lúc ' + FS.last.toLocaleString('vi-VN') : 'Chưa lưu ra ổ đĩa'}${fsDirty() && FS.ready() && !FS.err ? ' · đang lưu…' : ''}</div>
+      <div class="row">${!FS.dir ? act('FS.pick()', 'Chọn thư mục lưu', 'p') : FS.perm !== 'granted' ? act('FS.reconnect()', 'Mở dữ liệu', 'p') : act('FS.writeState()', 'Lưu ngay') + act("openDataFolder()", 'Mở thư mục') + (p ? act('copyDirPath()', 'Chép đường dẫn') : act('setDirPath()', 'Ghi đường dẫn')) + act('moveData()', 'Di chuyển sang ổ / thư mục khác', 'w')}</div></div>
+    <div class="dc-card ${clOk ? 'ok' : CLOUD.dir ? 'bad' : ''}"><div class="dc-h">☁ Cloud / Drive ${clOk ? st(true, 'ĐÃ ĐỒNG BỘ') : CLOUD.dir ? st(false, CLOUD.err ? 'LỖI' : 'TẠM DỪNG') : st(null, 'CHƯA LIÊN KẾT')}</div>
+      ${CLOUD.dir ? `<div class="dc-v mono">${esc(CLOUD.dir.name)}</div>` : '<div class="small" style="margin:6px 0 2px">Chọn 1 thư mục trong Google Drive / OneDrive trên máy</div>'}
+      <div class="small muted">${CLOUD.last ? 'Đồng bộ lúc ' + CLOUD.last.toLocaleString('vi-VN') : 'Tự chép bản sao ngay sau mỗi lần lưu'}</div>
+      <div class="row">${!CLOUD.dir ? act('CLOUD.pick()', 'Liên kết thư mục Cloud', FS.ready() ? 'p' : '') : CLOUD.perm !== 'granted' ? act('CLOUD.reconnect()', 'Bật lại Cloud', 'p') + act('CLOUD.unlink()', 'Bỏ liên kết') : act('CLOUD.mirror(true)', 'Đồng bộ ngay') + act('CLOUD.pick()', 'Đổi thư mục Cloud') + act('CLOUD.unlink()', 'Bỏ liên kết')}</div></div>
+    <div class="dc-card"><div class="dc-h">🛟 Cấp cứu</div>
+      <div class="small muted" style="margin:4px 0 8px">Gói cứu hộ = 1 file chứa toàn bộ dữ liệu. Cất ra USB / email. Khôi phục luôn tự cất bản hiện tại trước.</div>
+      <div class="row">${act('dcBackupNow()', 'Sao lưu ngay')}${act('rescueDownload()', 'Tải gói cứu hộ', 'p')}${act('rescueOpen()', 'Mở gói cứu hộ')}${act("switchTab('data');setTimeout(()=>{$('#rsLoad').click();$('#rsList').scrollIntoView({block:'center'})},50)", 'Khôi phục bản trước')}</div></div>
+  </div>
+  ${D.length ? `<div class="dc-warn">${D.map(x => `<div class="dc-w ${x.lv}"><b>${x.lv === 'bad' ? '⛔' : x.lv === 'warn' ? '⚠' : 'ℹ'} ${esc(x.title)}</b><div class="small"><b>Lý do:</b> ${esc(x.why)}${x.fix ? ` <b>Cách xử lý:</b> ${esc(x.fix)}` : ''}</div>${x.act ? act(x.act, dangerBtn(x.act), x.lv === 'bad' ? 'p' : '') : ''}</div>`).join('')}</div>` : '<div class="alert ok small" style="margin-top:10px">An toàn: dữ liệu đã lưu ra ổ đĩa' + (clOk ? ' và Cloud' : '') + ', không có cảnh báo.</div>'}`;
+}
+window.dcDo = fn => { $('#dlg').close(); setTimeout(fn, 0); };
+window.dataCenter = () => { dialog(`<h2>Dữ liệu &amp; an toàn</h2>${dcHtml(true)}`, () => {}, 'Đóng'); const ok = $('#dlgOk'); if (ok) ok.previousElementSibling.remove(); const d = $('#dlg'); d.classList.add('wide'); d.addEventListener('close', () => d.classList.remove('wide'), { once: true }); };
+window.openDataFolder = () => { switchTab('data'); setTimeout(() => { if (typeof renderBkManager === 'function') renderBkManager(); const el = $('#bmHead'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); };
+window.dcBackupNow = () => { switchTab('data'); setTimeout(() => $('#bmNow').click(), 60); };
+
+/* ---------------- GÓI CỨU HỘ ---------------- */
+window.rescueDownload = async () => {
+  try { const pk = await packState(S), o = JSON.parse(pk.text); o.kind = 'cuu_ho'; o.hist = H.attempts.length ? { attempts: H.attempts, issues: H.issues, files: H.files, addrBook: H.addrBook, fees: H.fees, at: H.at } : null;
+    const name = `CUU_HO_SoSatHachA1_${stamp()}.json`, url = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    try { localStorage.setItem('soA1.rescueAt', nowISO()); } catch(e){} logA('Tải gói cứu hộ', '', '', `${name} · ${S.regs.length} đăng ký, ${S.pays.length} khoản thu`); save(); renderFs();
+    toast('Đã tải ' + name + ' — cất ra USB / email', 5000);
+  } catch(e){ blockMsg('Không tạo được gói cứu hộ', `<p>${esc(e.message)}</p>`); }
+};
+window.rescueOpen = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json';
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const txt = await f.text(), u = await unpackState(txt);
+    if (!u.ok) return blockMsg('Không mở được gói cứu hộ', `<p>${esc(u.err || 'File không hợp lệ')}</p>`);
+    let o = null; try { o = JSON.parse(txt); } catch(e){}
+    if (o && o.hist && o.hist.attempts && (!H.attempts.length || (o.hist.at || '') > (H.at || ''))) { Object.assign(H, { attempts: o.hist.attempts, issues: o.hist.issues || [], files: o.hist.files || [], addrBook: o.hist.addrBook || {}, fees: o.hist.fees || {}, at: o.hist.at }); IDB.put('hist', o.hist); if (FS.ready()) FS.writeHist(); rebuild(); toast('Đã nạp kết quả sát hạch từ gói cứu hộ'); }
+    previewBackupObj({ src: 'disk', path: f.name, name: f.name, kind: 'Gói cứu hộ', at: (u.head && u.head.savedAt) || new Date(f.lastModified).toISOString(), size: f.size, h: { getFile: async () => f } }); };
+  inp.click(); };
+
+/* ---------------- CHỌN / ĐỔI THƯ MỤC: mở thẳng thư mục đang dùng; đổi thư mục phải qua cảnh báo ---------------- */
+const RISKY_DIR = /^(downloads|tải xuống|desktop|màn hình nền|documents|tài liệu|temp|tmp)$/i;
+{ const o = FS.pick;
+  FS.pick = async function(force){
+    if (this.dir && !force && this.perm === 'granted' && !this.err) return new Promise(res => dialog(`<h2>Đổi thư mục dữ liệu?</h2><p>Đang dùng <b>${esc(dirPathOf() || this.dir.name)}</b>.</p>
+      <div class="alert small"><b>Muốn chuyển dữ liệu sang ổ / thư mục khác</b> → dùng “Di chuyển dữ liệu”: tool chép và kiểm tra đủ rồi mới chuyển, không mất gì.<br>“Chọn thư mục khác” chỉ dùng khi muốn mở một bộ dữ liệu có sẵn ở nơi khác (tool sẽ gộp với dữ liệu đang mở).</div>
+      <div class="row" style="margin-top:10px"><button type="button" class="b p" onclick="dcDo(moveData)">Di chuyển dữ liệu (khuyên dùng)</button><button type="button" class="b" onclick="dcDo(()=>FS.pick(true))">Chọn thư mục khác</button></div>`, () => res(), 'Huỷ'));
+    if (this.dir && this.err) force = true;
+    if (!this.supported) return toast('Trình duyệt này không hỗ trợ. Hãy mở tool bằng Chrome hoặc Edge.');
+    let d; try { d = await window.showDirectoryPicker({ id: 'soSatHachA1', mode: 'readwrite', startIn: this.dir || 'documents' }); } catch(e){ return; }
+    if (CLOUD.dir && await d.isSameEntry(CLOUD.dir)) return blockMsg('Đây là thư mục Cloud', '<p>Thư mục này đang dùng làm bản sao Cloud. Thư mục dữ liệu phải là thư mục khác.</p>');
+    if (RISKY_DIR.test(d.name)) { const ok = await new Promise(r => dialog(`<h2>⚠ Không nên lưu dữ liệu ở “${esc(d.name)}”</h2><p class="small">Lý do: các thư mục Tải xuống / Desktop / Tài liệu / Temp hay bị dọn dẹp, đồng bộ hoặc xoá nhầm, và nằm trên ổ C: — cài lại Windows là mất.</p><p class="small">Nên tạo thư mục riêng, vd. <span class="mono">D:\\SoSatHachA1</span>.</p>`, () => r(true), 'Vẫn dùng thư mục này')); if (!ok) return; }
+    this.dir = d; this.perm = 'granted'; this.err = null; this.errKind = ''; this.missingAt = 0; readmeDone = false; await IDB.put('dir', d);
+    { const p = dirPathOf(); if (p && !p.replace(/[\\/]+$/, '').toLowerCase().endsWith(d.name.toLowerCase())) try { localStorage.removeItem('soA1.dirPath'); } catch(e){} }
+    logA('Chọn thư mục lưu dữ liệu', '', '', d.name); await this.sync(); FS.ver++; await this.writeState();
+    if (!dirPathOf()) setTimeout(() => setDirPath(), 400);
+  }; }
+{ const o = FS.reconnect; FS.reconnect = async function(){ await o.call(this); if (CLOUD.dir && CLOUD.perm !== 'granted') { try { CLOUD.perm = await CLOUD.dir.requestPermission({ mode: 'readwrite' }); } catch(e){} if (CLOUD.ready()) CLOUD.mirror(true); } renderFs(); }; }
+
+/* ---------------- DI CHUYỂN DỮ LIỆU SANG Ổ / THƯ MỤC KHÁC ---------------- */
+async function walkDir(dir, base = '', out = []){
+  for await (const [n, h] of dir.entries()) { const p = base ? base + '/' + n : n;
+    if (h.kind === 'directory') { if (!base && n === 'dang_mo') continue; out.push({ dir: true, p, h }); await walkDir(h, p, out); }
+    else { if (!base && /^(_DANG_CHUYEN_DU_LIEU\.json|DA_CHUYEN_DU_LIEU\.txt)$/.test(n)) continue; out.push({ p, h }); } }
+  return out;
+}
+const sameBytes = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
+function mvShow(html){ let ov = $('#mvOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'mvOv'; document.body.appendChild(ov); } ov.hidden = !html; ov.innerHTML = html ? `<div class="mv-box">${html}</div>` : ''; }
+window.moveData = () => {
+  if (FS.others.length) return blockMsg('Đang có máy khác mở cùng thư mục', `<p>Các máy đang mở: <b>${FS.others.map(o => esc(o.name + (o.user ? ' (' + o.user + ')' : ''))).join(', ')}</b>.</p><p class="small">Lý do chặn: nếu chuyển lúc này, máy kia vẫn ghi vào thư mục cũ → dữ liệu bị tách làm 2 nơi. Đóng tool ở các máy đó, đợi 3 phút rồi làm lại. Sau khi chuyển, các máy khác phải chọn lại thư mục mới.</p>`);
+  if (!FS.ready() || FS.err) return blockMsg('Chưa di chuyển được', `<p>${FS.err ? 'Thư mục hiện tại đang lỗi: ' + esc(FS.err) + '. Xử lý lỗi trước (hoặc chọn lại thư mục).' : 'Chưa mở thư mục dữ liệu.'}</p>`);
+  dialog(`<h2>Di chuyển dữ liệu sang ổ / thư mục khác</h2>
+    <ol class="small" style="padding-left:18px;margin:6px 0"><li>Chọn thư mục mới (nên là thư mục trống, vd. <span class="mono">E:\\SoSatHachA1</span>).</li><li>Tool <b>chép toàn bộ</b> dữ liệu và sao lưu sang đó, <b>đọc lại so từng byte</b> với bản gốc.</li><li>Đủ và khớp 100% mới chuyển sang dùng thư mục mới.</li><li>Sau đó mới dọn thư mục cũ (nếu chọn bên dưới). Lỗi ở bất kỳ bước nào: dừng lại, thư mục cũ giữ nguyên.</li></ol>
+    <div class="alert small">Mất điện giữa chừng: thư mục cũ vẫn nguyên vẹn và vẫn là nơi đang dùng. Không tắt máy, không rút ổ khi đang chạy.</div>
+    <label class="small" style="display:flex;gap:6px;margin-top:8px"><input type="checkbox" id="mvClean" checked> Sau khi chuyển thành công, dọn các file đã chép khỏi thư mục cũ</label>`, () => {
+    const clean = $('#mvClean').checked;
+    (clean ? (f => guardDelete('Di chuyển dữ liệu và dọn thư mục cũ', f, 'Sau khi chép và kiểm tra xong, tool sẽ xoá các file ở thư mục cũ. Chỉ xoá file đã chép khớp 100%.')) : (f => f()))(() => doMove(clean));
+  }, 'Chọn thư mục mới…');
+};
+async function doMove(clean){
+  let nd; try { nd = await window.showDirectoryPicker({ id: 'soA1move', mode: 'readwrite', startIn: FS.dir }); } catch(e){ return; }
+  const od = FS.dir, odName = dirPathOf() || od.name;
+  if (await nd.isSameEntry(od)) return blockMsg('Trùng thư mục', '<p>Thư mục mới trùng thư mục đang dùng.</p>');
+  if (await od.resolve(nd)) return blockMsg('Không chọn được', '<p>Thư mục mới nằm <b>bên trong</b> thư mục dữ liệu hiện tại. Chọn thư mục ở chỗ khác.</p>');
+  if (await nd.resolve(od)) return blockMsg('Không chọn được', '<p>Thư mục hiện tại đang nằm <b>bên trong</b> thư mục mới. Chọn hoặc tạo một thư mục riêng.</p>');
+  if (CLOUD.dir && await nd.isSameEntry(CLOUD.dir)) return blockMsg('Đây là thư mục Cloud', '<p>Chọn thư mục khác thư mục Cloud.</p>');
+  if (await FS.readText(nd, 'so_thu.json')) return blockMsg('Thư mục mới đã có dữ liệu', `<p>Trong <b>${esc(nd.name)}</b> đã có <span class="mono">so_thu.json</span>. Tool không chép đè để tránh mất dữ liệu. Chọn thư mục trống.</p>`);
+  let other = 0; for await (const [n] of nd.entries()) if (n !== '_DANG_CHUYEN_DU_LIEU.json') other++;
+  if (other && !await new Promise(r => dialog(`<h2>Thư mục mới không trống</h2><p class="small"><b>${esc(nd.name)}</b> đang có ${other} mục khác. Tool chỉ thêm file của mình, không đụng tới file khác.</p>`, () => r(true), 'Vẫn chép vào đây'))) return;
+  FS.moving = true; renderSaveChip(); const t0 = Date.now(); let step = 'chuẩn bị';
+  try {
+    mvShow('<h3>Đang lưu bản mới nhất…</h3>');
+    FS.moving = false; FS.ver++; await FS.writeState(); FS.moving = true; if (FS.err) throw new Error('không lưu được bản mới nhất: ' + FS.err);
+    await FS.writeText(nd, '_DANG_CHUYEN_DU_LIEU.json', JSON.stringify({ from: odName, at: nowISO(), state: 'dang_chep', machine: machineName() }));
+    step = 'liệt kê file'; const list = await walkDir(od), files = list.filter(x => !x.dir); let bytes = 0, done = 0;
+    for (const f of files) { step = 'chép ' + f.p;
+      const src = await f.h.getFile(), buf = await src.arrayBuffer(), parts = f.p.split('/'), name = parts.pop();
+      const dd = await FS.subOf(nd, parts.join('/')), fh = await dd.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(buf); await w.close();
+      step = 'kiểm tra ' + f.p; const back = await (await fh.getFile()).arrayBuffer();
+      if (!sameBytes(buf, back)) throw new Error('bản chép không khớp bản gốc: ' + f.p);
+      f.ok = true; done++; bytes += buf.byteLength;
+      if (done % 5 === 0 || done === files.length) mvShow(`<h3>Đang chép và kiểm tra… ${done}/${files.length} file</h3><div class="mv-bar"><i style="width:${Math.round(done / files.length * 100)}%"></i></div><p class="small">${fmtSize(bytes)} · từ <b>${esc(odName)}</b> sang <b>${esc(nd.name)}</b></p><p class="small r-T">Không tắt máy, không đóng tool.</p>`);
+    }
+    step = 'kiểm tra so_thu.json'; const chk = await unpackState(await FS.readText(nd, 'so_thu.json') || '');
+    if (!chk.ok || chk.head.sha256 !== FS.baseHash) throw new Error('so_thu.json ở thư mục mới không hợp lệ (' + (chk.err || 'mã kiểm tra khác') + ')');
+    step = 'chuyển sang thư mục mới';
+    FS.dir = nd; await IDB.put('dir', nd); try { localStorage.removeItem('soA1.dirPath'); } catch(e){} readmeDone = false;
+    await FS.writeText(nd, '_DANG_CHUYEN_DU_LIEU.json', JSON.stringify({ from: odName, at: nowISO(), state: 'da_chuyen' }));
+    try { await nd.removeEntry('_DANG_CHUYEN_DU_LIEU.json'); } catch(e){}
+    logA('DI CHUYỂN DỮ LIỆU', '', '', `${odName} → ${nd.name} · ${files.length} file, ${fmtSize(bytes)}, đã kiểm tra từng byte`);
+    let cleanMsg = '';
+    if (clean) { mvShow('<h3>Đã chuyển xong · đang dọn thư mục cũ…</h3>'); let del = 0, keep = 0;
+      for (const f of files.slice().reverse()) { if (!f.ok) { keep++; continue; } const parts = f.p.split('/'), name = parts.pop(); try { const dd = parts.length ? await FS.subOf(od, parts.join('/'), false) : od; await dd.removeEntry(name); del++; } catch(e){ keep++; } }
+      for (const x of list.filter(x => x.dir).sort((a, b) => b.p.split('/').length - a.p.split('/').length)) { const parts = x.p.split('/'), name = parts.pop(); try { const dd = parts.length ? await FS.subOf(od, parts.join('/'), false) : od; await dd.removeEntry(name); } catch(e){} }
+      try { const dm = await od.getDirectoryHandle('dang_mo'); for await (const [n] of dm.entries()) await dm.removeEntry(n).catch(() => {}); await od.removeEntry('dang_mo').catch(() => {}); } catch(e){}
+      try { await FS.writeText(od, 'DA_CHUYEN_DU_LIEU.txt', `Dữ liệu Sổ sát hạch A1 đã được chuyển sang thư mục "${nd.name}" lúc ${new Date().toLocaleString('vi-VN')} (${machineName()}).\r\nThư mục này có thể xoá.\r\n`); } catch(e){}
+      cleanMsg = `Đã dọn ${del} file ở thư mục cũ${keep ? `, ${keep} file không xoá được (vẫn để nguyên)` : ''}.`; logA('Dọn thư mục cũ sau khi di chuyển', '', '', cleanMsg); }
+    FS.moving = false; FS.ver++; await FS.writeState(); mvShow('');
+    blockMsg('✔ Đã di chuyển dữ liệu', `<p>Đang dùng thư mục mới <b>${esc(nd.name)}</b>. Đã chép ${files.length} file (${fmtSize(bytes)}), kiểm tra khớp từng byte, trong ${Math.round((Date.now() - t0) / 1000)} giây.</p><p class="small">${cleanMsg || 'Thư mục cũ giữ nguyên, có thể tự xoá sau khi kiểm tra.'}</p><p class="small">Máy khác dùng chung dữ liệu: mở tool ở máy đó → Chọn lại thư mục mới. Hãy ghi đường dẫn đầy đủ của thư mục mới để dễ tìm.</p>`);
+    setTimeout(() => { if (!$('#dlg').open) setDirPath(); }, 200);
+  } catch(e){
+    FS.moving = false; FS.dir = od; mvShow('');
+    try { await FS.writeText(nd, '_DANG_CHUYEN_DU_LIEU.json', JSON.stringify({ from: odName, at: nowISO(), state: 'loi', step, err: e.message })); } catch(_){}
+    logA('Di chuyển dữ liệu THẤT BẠI', '', '', `${odName} → ${nd.name} · ${step}: ${e.message}`); save();
+    blockMsg('⛔ Di chuyển dữ liệu không thành công', `<p>Dừng ở bước: <b>${esc(step)}</b>.</p><p>Lý do: ${esc(e.message)}</p><p class="small"><b>Dữ liệu an toàn:</b> tool vẫn dùng thư mục cũ <b>${esc(odName)}</b>, không xoá gì. Các file đã chép dở ở <b>${esc(nd.name)}</b> có thể xoá đi rồi thử lại (kiểm tra ổ mới còn chỗ trống, không bị khoá ghi).</p>`);
+  }
+  renderFs();
+}
+
+/* ---------------- Các thao tác xoá được bảo vệ ---------------- */
+{ const o = window.purgeTrash; window.purgeTrash = id => guardDelete('Xoá vĩnh viễn khỏi thùng rác', () => o(id)); }
+{ const o = memRun; memRun = async function(ids, title){ const js = memJobs(memCtx || await memMeasure()).filter(j => ids.includes(j.id) && j.n); if (js.some(j => j.lv !== 'g')) return guardDelete(title + ' (có mục cần cân nhắc)', () => o(ids, title)); return o(ids, title); }; }
+
+/* ---------------- Lần đầu mở tool: chọn nơi lưu ---------------- */
+function firstRun(){
+  if (!FS.supported || FS.dir) return;
+  dialog(`<h2>Chọn nơi lưu dữ liệu (lần đầu)</h2><p>Tool sẽ <b>tự lưu ngay mỗi khi có thay đổi</b> vào thư mục bạn chọn, kèm sao lưu theo giờ / ngày / tháng.</p>
+    <ul class="small" style="padding-left:18px"><li>Nên tạo thư mục riêng ở ổ khác ổ C:, vd. <span class="mono">D:\\SoSatHachA1</span>.</li><li>Không chọn Tải xuống, Desktop, Tài liệu.</li><li>Sau đó có thể liên kết thêm 1 thư mục trong Google Drive / OneDrive để có bản sao trên Cloud.</li></ul>
+    <div class="alert bad small">Chưa chọn thư mục = dữ liệu chỉ nằm trong trình duyệt, xoá lịch sử duyệt web là mất.</div>`, () => FS.pick(), 'Chọn thư mục…');
+}
+
 /* ---------------- KHOÁ THAO TÁC NHẠY CẢM ---------------- */
 for (const [k, label, role] of [['delReg','Xoá đăng ký','quanly'], ['delPay','Xoá khoản thu','quanly'], ['refundDlg','Hoàn tiền / giảm phải thu','ketoan'], ['delRut','Xoá bản ghi rút hồ sơ','quanly'], ['purgeTrash','Xoá vĩnh viễn','quanly'], ['restoreTrash','Khôi phục từ thùng rác','ketoan']]) {
   const f = window[k]; window[k] = (...a) => requireRole(role, label, () => f(...a));
@@ -8071,10 +8404,11 @@ for (const [k, label] of [['openRetake','Đăng ký thi lại'], ['payDlg','Thu 
   const f = window[k]; window[k] = (...a) => guardStorage(label, () => f(...a));
 }
 { const f = $('#tlBulkPay').onclick; $('#tlBulkPay').onclick = e => guardStorage('Thu theo danh sách', () => f(e)); }
-for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick'], ['wipeGo','Xoá toàn bộ sổ','onclick'], ['cSave','Đổi quy tắc / bảng giá','onclick'], ['hClear','Xoá dữ liệu kết quả','onclick'], ['bkImport','Mở file sao lưu (thay toàn bộ dữ liệu)','onchange']]) {
+for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick'], ['cSave','Đổi quy tắc / bảng giá','onclick'], ['bkImport','Mở file sao lưu (thay toàn bộ dữ liệu)','onchange']]) {
   const el = $('#' + id), f = el[ev]; el[ev] = e => { const files = e && e.target && e.target.files ? [...e.target.files] : null; requireAdmin(label, () => f(files ? { target: { files, set value(v){ e.target.value = v; } } } : e)); };
 }
 
+for (const [id, label] of [['wipeGo', 'Xoá toàn bộ sổ'], ['hClear', 'Xoá dữ liệu kết quả sát hạch đã nạp']]) { const el = $('#' + id), f = el.onclick; el.onclick = e => guardDelete(label, () => f(e)); }
 /* ---------------- BOOT ---------------- */
 (async function boot(){
   load();
@@ -8087,7 +8421,7 @@ for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick']
   const h = await IDB.get('hist');
   if (h && h.attempts) { H.attempts = h.attempts; H.issues = h.issues||[]; H.files = h.files||[]; H.addrBook = h.addrBook||{}; H.fees = h.fees||{}; H.at = h.at; $('#loadMsg').innerHTML = `<div class="alert ok">Đang dùng dữ liệu nạp lúc ${new Date(h.at).toLocaleString('vi-VN')}. Nạp file mới sẽ cộng thêm; muốn thay hẳn thì Xoá trước.</div>`; }
   rebuild();
-  await FS.boot(); renderFs();
+  await FS.boot(); await CLOUD.boot(); renderFs();
   restoreSession(); renderUser(); needLogin();
   if (H.people.size && syncCredits().length) save();
   if (S.migratedFrom && !S.migrNoted) { S.migrNoted = nowISO(); logA('Nâng cấp dữ liệu', '', '', `v${S.migratedFrom} → v${SCHEMA}: đánh số phiếu thu cho ${S.pays.filter(p => p.noByUpgrade).length} khoản cũ, hình thức mặc định tiền mặt`); save(); }
@@ -8095,6 +8429,7 @@ for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick']
   let bk = null; try { bk = localStorage.getItem('soA1.bk'); } catch(e){}
   if (S.regs.length && (!bk || bk.slice(0,10) < todayISO())) $('#bkMsg').innerHTML = '<span class="r-T">Hôm nay chưa sao lưu sổ thu.</span>';
   $('#q').focus();
+  window.__appReady = true; firstRun();
 })();
 </script>
 </body>

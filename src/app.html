@@ -188,6 +188,17 @@ tr.kbs td{background:var(--warn-bg)}
 .savechip{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font);border-radius:16px;padding:4px 11px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .savechip i{width:8px;height:8px;border-radius:50%;background:var(--warn)} .savechip.ok i{background:var(--ok)} .savechip.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)} .savechip.bad i{background:var(--bad);animation:blink 1s infinite}
 .savechip b{font-weight:700;color:var(--brand)}
+.savechip.busy i{background:var(--brand);animation:blink 1s infinite} .savechip.off{color:var(--muted)} .savechip.off i{background:#bbb} .savechip.warn{border-color:var(--warn)} .savechip.ok{border-color:var(--ok);color:var(--ok)}
+.dc{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.dc-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)} .dc-card.ok{border-color:var(--ok)} .dc-card.bad{border-color:var(--bad);background:var(--bad-bg)}
+.dc-h{font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap} .dc-v{font-size:14px;font-weight:700;margin:6px 0 2px;word-break:break-all} .dc-card .row{margin-top:8px;gap:6px}
+.dc-warn{display:grid;gap:6px;margin-top:10px} .dc-w{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:var(--bg);display:grid;gap:4px;justify-items:start}
+.dc-w.bad{border-color:var(--bad);background:var(--bad-bg)} .dc-w.warn{border-color:var(--warn);background:var(--warn-bg)} .dc-w.info{border-color:var(--brand)}
+dialog.wide{width:min(1040px,95vw);max-width:95vw}
+#mvOv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:grid;place-items:center} #mvOv[hidden]{display:none}
+.mv-box{background:var(--card,#fff);color:var(--ink);padding:20px 24px;border-radius:12px;min-width:420px;max-width:90vw}
+.mv-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0} .mv-bar i{display:block;height:100%;background:var(--ok)}
+#crashBar{position:fixed;left:0;right:0;top:0;z-index:10000;background:#b00020;color:#fff;padding:10px 16px;font:14px/1.4 system-ui} #crashBar button{margin-left:8px}
 @keyframes blink{50%{opacity:.25}}
 .vbtns{display:inline-flex;border:1px solid var(--line);border-radius:16px;overflow:hidden} .vbtns button{border:0;background:var(--bg);color:var(--ink);font:700 12px var(--font);padding:4px 10px;cursor:pointer} .vbtns button.on{background:var(--ink);color:var(--panel)}
 #lockScreen{position:fixed;inset:0;z-index:50;background:rgba(10,22,34,.92);display:grid;place-items:center}
@@ -256,6 +267,21 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
 </style>
 </head>
 <body>
+<script>
+/* Lưới an toàn: tool lỗi khi khởi động → hiện thanh đỏ, cho tải dữ liệu cấp cứu (đọc thẳng bộ nhớ trình duyệt) */
+(function(){ var shown = false;
+  function dl(name, txt){ var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  window.__rescueRaw = function(){ var st = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), ls = null; try { ls = localStorage.getItem('soSatHachA1.v1'); } catch(e){}
+    if (ls) dl('CAP_CUU_trinh_duyet_' + st + '.json', ls);
+    try { var q = indexedDB.open('soSatHachA1'); q.onsuccess = function(){ try { var g = q.result.transaction('kv').objectStore('kv').get('state'); g.onsuccess = function(){ if (g.result) dl('CAP_CUU_indexeddb_' + st + '.json', JSON.stringify(g.result)); else if (!ls) alert('Không tìm thấy dữ liệu trong trình duyệt. Dữ liệu vẫn nằm trong thư mục lưu trên ổ đĩa.'); }; } catch(e){} }; } catch(e){} };
+  function bar(msg){ if (shown || window.__appReady) return; shown = true; var b = document.createElement('div'); b.id = 'crashBar';
+    b.innerHTML = '<b>Tool gặp lỗi khi khởi động.</b> Dữ liệu trong thư mục lưu trên ổ đĩa KHÔNG bị ảnh hưởng. <button onclick="__rescueRaw()">Tải dữ liệu cấp cứu</button> <button onclick="location.reload()">Tải lại</button><div style="font-size:12px;opacity:.85">' + String(msg).replace(/</g, '&lt;') + '</div>';
+    (document.body || document.documentElement).appendChild(b); }
+  window.addEventListener('error', function(e){ bar(e.message || e); });
+  window.addEventListener('unhandledrejection', function(e){ bar((e.reason && e.reason.message) || e.reason); });
+  if (location.hash === '#cuuho') window.addEventListener('DOMContentLoaded', function(){ window.__appReady = false; bar('Chế độ cấp cứu (#cuuho)'); });
+})();
+</script>
 <div class="app">
 <aside id="side">
   <div class="brand"><div class="logo">A1</div><div><b>A1 CƠ SỞ HOÀI NHƠN</b><span>Quản lý sát hạch lại mô tô · <b id="appVer" style="display:inline;font-size:11px;color:var(--warn)"></b></span></div></div>
@@ -630,6 +656,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
 </section>
 
 <section class="tab" id="t-data">
+  <div class="panel"><h2>Dữ liệu &amp; an toàn</h2><div id="dcPanel"></div></div>
   <div class="grid2">
     <div class="panel">
       <h2>1. File kết quả sát hạch</h2>
@@ -639,11 +666,9 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
       <div class="row" style="margin-top:8px"><button class="b" id="hClear">Xoá dữ liệu kết quả đã nạp</button></div>
     </div>
     <div class="panel">
-      <h2>2. Nơi lưu dữ liệu</h2>
-      <div id="fsInfo" class="small"></div>
-      <div class="row" style="margin-top:8px"><button class="b w" id="fsPick">Chọn thư mục lưu dữ liệu</button></div>
-      <p class="small muted">Chọn một thư mục trên máy (vd. <span class="mono">D:\SoSatHachA1</span>). Tool tự ghi vào đó mỗi khi có thay đổi: <span class="mono">so_thu.json</span> (hồ sơ, đăng ký, tiền thu), <span class="mono">ket_qua_sat_hach.json</span> (file kết quả đã nạp) và mỗi ngày một bản trong <span class="mono">sao_luu\</span>. Xoá lịch sử trình duyệt hay cài lại máy thì chỉ cần chọn lại đúng thư mục này. Cần Chrome hoặc Edge.</p>
-      <h3>Sao lưu thủ công ra Excel</h3>
+      <h2>2. Sao lưu thủ công ra Excel</h2>
+      <div id="fsInfo" hidden></div><button id="fsPick" hidden></button>
+      <p class="small muted" style="margin-top:0">Nơi lưu, Cloud, di chuyển dữ liệu, cấp cứu: xem bảng <b>Dữ liệu &amp; an toàn</b> ở đầu trang.</p>
       <div class="row"><button class="b" id="bkExport">Sao lưu ra Excel</button><label class="b" style="cursor:pointer">Mở file sao lưu<input type="file" id="bkImport" accept=".xlsx" hidden></label></div>
       <div id="bkMsg" class="small" style="margin-top:6px"></div>
     </div>
@@ -1394,8 +1419,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.16.1', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.17.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.17.0', '18/12/2026', ['Tiêu đề: chip trạng thái dữ liệu (Chưa liên kết / Đang lưu… / Đã liên kết · Đã lưu giờ / LỖI LƯU), chip Cloud và chip cảnh báo; bấm mở bảng “Dữ liệu & an toàn”.', 'Đồng bộ Cloud: liên kết 1 thư mục trong Google Drive / OneDrive trên máy, tool chép bản sao (kèm bản theo ngày) ngay sau mỗi lần lưu, đọc lại kiểm tra mã.', 'Cấm xoá: xoá file sao lưu, xoá vĩnh viễn thùng rác, dọn mục cần cân nhắc, xoá toàn bộ sổ, xoá kết quả đã nạp, dọn thư mục cũ khi di chuyển → phải nhập mật khẩu bảo vệ dữ liệu; nhập sai ghi nhật ký. Thư mục ghi rõ mức bảo vệ; thêm file DOC_TRUOC_KHI_XOA.txt trong thư mục dữ liệu.', 'Di chuyển dữ liệu sang ổ / thư mục khác: chép toàn bộ, đọc lại so từng byte, khớp 100% mới chuyển, rồi mới dọn thư mục cũ; lỗi giữa chừng thì giữ nguyên thư mục cũ.', 'Cấp cứu: gói cứu hộ (tải / mở), file so_thu.json bị xoá ngoài tool thì tự ghi lại ngay và báo; thư mục bị xoá / đổi tên / ổ đầy được báo rõ lý do; thanh cấp cứu khi tool lỗi khởi động; lưu ngay khi thu nhỏ / rời cửa sổ.', 'Chọn thư mục mở thẳng tại thư mục đang dùng; lần đầu mở tool hỏi nơi lưu; cảnh báo khi chọn Tải xuống / Desktop / Tài liệu.']],
   ['3.16.1', '07/12/2026', ['DS thu phí: cột SĐT có chữ “A HOÀI” (vd “A HOÀI ( LỖI TB XE)”) là tách sang sheet A HOÀI. L+H cũ = thi trước 01/07/2026 và 2 kỳ 02/07/2026, 25/07/2026; L+H sau = các kỳ từ 01/07/2026 trở đi (trừ 2 kỳ đó).']],
   ['3.16.0', '07/12/2026', ['Tab Đăng ký thi lại: nút “Xuất DS thu phí” — file tổng hợp tiền của đợt gồm 7 sheet: toàn bộ khoá (tổng phí phát sinh, đã thu, chưa thu), PHÚC thu (trừ A HOÀI), SH lại L+H cũ (trượt đến 25/07/2026), SH lại L+H sau 25/07/2026, SH lại H, SH lại L, A HOÀI (sheet riêng, đánh số lại). Ô phí trống tô vàng, phí chưa thu chữ đỏ.']],
   ['3.15.1', '07/12/2026', ['Quầy tra cứu: thêm ô “Ngày thi” — khi tìm theo họ tên chọn một kỳ đã nạp / đợt thi lại để chỉ hiện người thi hoặc đăng ký ở ngày đó, kèm kết quả kỳ đó (Đạt/Trượt/Vắng/ĐK thi lại/Hoãn). Gõ số CCCD đầy đủ thì bỏ qua ô này.']],
@@ -2681,6 +2707,7 @@ $('#bkImport').onchange = async e => { const f = e.target.files[0]; if (!f) retu
 /*MONEY*/
 /*MGMT*/
 /*KYTHI*/
+/*SAFE*/
 /* ---------------- KHOÁ THAO TÁC NHẠY CẢM ---------------- */
 for (const [k, label, role] of [['delReg','Xoá đăng ký','quanly'], ['delPay','Xoá khoản thu','quanly'], ['refundDlg','Hoàn tiền / giảm phải thu','ketoan'], ['delRut','Xoá bản ghi rút hồ sơ','quanly'], ['purgeTrash','Xoá vĩnh viễn','quanly'], ['restoreTrash','Khôi phục từ thùng rác','ketoan']]) {
   const f = window[k]; window[k] = (...a) => requireRole(role, label, () => f(...a));
@@ -2690,10 +2717,11 @@ for (const [k, label] of [['openRetake','Đăng ký thi lại'], ['payDlg','Thu 
   const f = window[k]; window[k] = (...a) => guardStorage(label, () => f(...a));
 }
 { const f = $('#tlBulkPay').onclick; $('#tlBulkPay').onclick = e => guardStorage('Thu theo danh sách', () => f(e)); }
-for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick'], ['wipeGo','Xoá toàn bộ sổ','onclick'], ['cSave','Đổi quy tắc / bảng giá','onclick'], ['hClear','Xoá dữ liệu kết quả','onclick'], ['bkImport','Mở file sao lưu (thay toàn bộ dữ liệu)','onchange']]) {
+for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick'], ['cSave','Đổi quy tắc / bảng giá','onclick'], ['bkImport','Mở file sao lưu (thay toàn bộ dữ liệu)','onchange']]) {
   const el = $('#' + id), f = el[ev]; el[ev] = e => { const files = e && e.target && e.target.files ? [...e.target.files] : null; requireAdmin(label, () => f(files ? { target: { files, set value(v){ e.target.value = v; } } } : e)); };
 }
 
+for (const [id, label] of [['wipeGo', 'Xoá toàn bộ sổ'], ['hClear', 'Xoá dữ liệu kết quả sát hạch đã nạp']]) { const el = $('#' + id), f = el.onclick; el.onclick = e => guardDelete(label, () => f(e)); }
 /* ---------------- BOOT ---------------- */
 (async function boot(){
   load();
@@ -2706,7 +2734,7 @@ for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick']
   const h = await IDB.get('hist');
   if (h && h.attempts) { H.attempts = h.attempts; H.issues = h.issues||[]; H.files = h.files||[]; H.addrBook = h.addrBook||{}; H.fees = h.fees||{}; H.at = h.at; $('#loadMsg').innerHTML = `<div class="alert ok">Đang dùng dữ liệu nạp lúc ${new Date(h.at).toLocaleString('vi-VN')}. Nạp file mới sẽ cộng thêm; muốn thay hẳn thì Xoá trước.</div>`; }
   rebuild();
-  await FS.boot(); renderFs();
+  await FS.boot(); await CLOUD.boot(); renderFs();
   restoreSession(); renderUser(); needLogin();
   if (H.people.size && syncCredits().length) save();
   if (S.migratedFrom && !S.migrNoted) { S.migrNoted = nowISO(); logA('Nâng cấp dữ liệu', '', '', `v${S.migratedFrom} → v${SCHEMA}: đánh số phiếu thu cho ${S.pays.filter(p => p.noByUpgrade).length} khoản cũ, hình thức mặc định tiền mặt`); save(); }
@@ -2714,6 +2742,7 @@ for (const [id, label, ev] of [['tlBulkDel','Xoá nhiều đăng ký','onclick']
   let bk = null; try { bk = localStorage.getItem('soA1.bk'); } catch(e){}
   if (S.regs.length && (!bk || bk.slice(0,10) < todayISO())) $('#bkMsg').innerHTML = '<span class="r-T">Hôm nay chưa sao lưu sổ thu.</span>';
   $('#q').focus();
+  window.__appReady = true; firstRun();
 })();
 </script>
 </body>
