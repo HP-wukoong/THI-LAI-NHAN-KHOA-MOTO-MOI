@@ -84,6 +84,7 @@
     cls: [/hạng/],
     nd: [/nội dung/],
     lt: [/^lt$/, /lý thuyết/],
+    dt: [/đường trường/, /^đt$/, /trên đường/],   // ô tô: thi đường trường (đặt trước 'h' để không bị nhận nhầm là Hình)
     h: [/^hình$/, /^h$/, /sa hình/, /^thực hành/],
     kq: [/^kết quả$/],
     date: [/^ngày$/, /ngày thi/, /ngày sát hạch/]
@@ -155,14 +156,14 @@
       const date = sheetDate || parseDate(g(row, 'date'));
       if (!date) { out.issues.push({ type: 'Ngày thi không đọc được', where, cccd: c.id, name, detail: norm(g(row, 'date')) }); continue; }
       const cls = norm(g(row, 'cls'));
-      const lt = normResult(g(row, 'lt')), h = normResult(g(row, 'h'));
+      const lt = normResult(g(row, 'lt')), h = normResult(g(row, 'h')), dt = map.dt == null ? '' : normResult(g(row, 'dt'));
       let kq = normResult(g(row, 'kq'));
       if (lt === '?' || h === '?') out.issues.push({ type: 'Kết quả lạ', where, cccd: c.id, name, detail: `${norm(g(row, 'lt'))} / ${norm(g(row, 'h'))}` });
       const ndRaw = norm(g(row, 'nd'));
       out.attempts.push({
         cccd: c.id, name, dob: parseDate(g(row, 'dob')) || norm(g(row, 'dob')),
         addr: norm(g(row, 'addr')), sbd: norm(g(row, 'sbd')), cls, nd: ndRaw,
-        lt, h, kq, date, src: where
+        lt, h, dt, kq, date, src: where
       });
     }
     return out;

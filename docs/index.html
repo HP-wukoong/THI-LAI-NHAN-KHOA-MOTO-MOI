@@ -195,6 +195,10 @@ tr.kbs td{background:var(--warn-bg)}
 .dc-warn{display:grid;gap:6px;margin-top:10px} .dc-w{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:var(--bg);display:grid;gap:4px;justify-items:start}
 .dc-w.bad{border-color:var(--bad);background:var(--bad-bg)} .dc-w.warn{border-color:var(--warn);background:var(--warn-bg)} .dc-w.info{border-color:var(--brand)}
 dialog.wide{width:min(1040px,95vw);max-width:95vw}
+#palOv{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9998;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh} #palOv[hidden]{display:none}
+.pal{background:var(--panel);color:var(--ink);width:min(720px,94vw);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--line);padding:14px 16px;font-size:17px;background:transparent;color:var(--ink);outline:none}
+#palL{max-height:52vh;overflow:auto} .pi{padding:8px 14px;cursor:pointer;border-left:3px solid transparent} .pi.on,.pi:hover{background:var(--bg);border-left-color:var(--brand)}
 #mvOv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:grid;place-items:center} #mvOv[hidden]{display:none}
 .mv-box{background:var(--card,#fff);color:var(--ink);padding:20px 24px;border-radius:12px;min-width:420px;max-width:90vw}
 .mv-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0} .mv-bar i{display:block;height:100%;background:var(--ok)}
@@ -674,7 +678,9 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
     </div>
   </div>
   <div class="panel">
-    <h2>3. Quy tắc tính phí và bảo lưu</h2>
+    <h2>3. Bảng quy tắc</h2>
+    <div id="rulesBox"></div>
+    <div hidden>
     <div class="row">
       <input id="cHP" type="hidden">
       <label class="f">Lệ phí LT<input id="cLT" class="mono" inputmode="numeric"></label>
@@ -697,6 +703,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
     </div>
     <p class="small muted" style="margin-top:10px">Cách tính: thi lại phần nào thì thu lệ phí phần đó. Mốc 25/07/2026: thi gần nhất <b>trong ngày 25/07/2026 hoặc trước đó</b> → thu thêm phí cấp GPLX 115.000; <b>sau 25/07/2026</b> → hình thức mới: chỉ thu phần rớt, thi tuần tự (trượt hoặc vắng LT thì chưa được thi Hình, chỉ thu lại LT, lệ phí Hình đã nộp được giữ). Các mốc chỉnh ở ô bên trên. Mọi lượt thi lại đều cộng phí duyệt hồ sơ. Bảo lưu tính riêng cho LT và Hình, kể từ ngày <b>Đạt</b> phần đó; dòng “X” không gia hạn. Phần đã hết hạn tính đến ngày sát hạch dự kiến phải thi lại. Thay đổi ở đây chỉ áp dụng cho lượt đăng ký <b>mới</b>; số tiền của lượt đã đăng ký được giữ nguyên.</p>
     <div class="alert" style="margin-top:8px">Mốc 25/07/2026, cách xử lý người vắng thi và thời hạn bảo lưu là quy tắc trung tâm đang áp dụng. Hãy đối chiếu quy định hiện hành trước khi thu tiền hoặc trả hồ sơ.</div>
+    </div>
   </div>
   <div class="panel"><h2>Tài khoản nhận tiền · mã QR · giấy hẹn</h2><div id="bankPanel"></div></div>
   <div class="panel"><h2>Lưu trữ, sao lưu và khôi phục</h2>
@@ -3224,6 +3231,7 @@ var qrcode = function() {
     cls: [/hạng/],
     nd: [/nội dung/],
     lt: [/^lt$/, /lý thuyết/],
+    dt: [/đường trường/, /^đt$/, /trên đường/],   // ô tô: thi đường trường (đặt trước 'h' để không bị nhận nhầm là Hình)
     h: [/^hình$/, /^h$/, /sa hình/, /^thực hành/],
     kq: [/^kết quả$/],
     date: [/^ngày$/, /ngày thi/, /ngày sát hạch/]
@@ -3295,14 +3303,14 @@ var qrcode = function() {
       const date = sheetDate || parseDate(g(row, 'date'));
       if (!date) { out.issues.push({ type: 'Ngày thi không đọc được', where, cccd: c.id, name, detail: norm(g(row, 'date')) }); continue; }
       const cls = norm(g(row, 'cls'));
-      const lt = normResult(g(row, 'lt')), h = normResult(g(row, 'h'));
+      const lt = normResult(g(row, 'lt')), h = normResult(g(row, 'h')), dt = map.dt == null ? '' : normResult(g(row, 'dt'));
       let kq = normResult(g(row, 'kq'));
       if (lt === '?' || h === '?') out.issues.push({ type: 'Kết quả lạ', where, cccd: c.id, name, detail: `${norm(g(row, 'lt'))} / ${norm(g(row, 'h'))}` });
       const ndRaw = norm(g(row, 'nd'));
       out.attempts.push({
         cccd: c.id, name, dob: parseDate(g(row, 'dob')) || norm(g(row, 'dob')),
         addr: norm(g(row, 'addr')), sbd: norm(g(row, 'sbd')), cls, nd: ndRaw,
-        lt, h, kq, date, src: where
+        lt, h, dt, kq, date, src: where
       });
     }
     return out;
@@ -4058,7 +4066,7 @@ const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) +
 async function subNoCreate(path){ let d = FS.dir; for (const p of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(p); return d; }
 /* Chỉ nhận diện file do tool này tạo — thư mục dùng chung với tool khác thì file của tool khác không bao giờ bị chép / xoá */
 const TOOL_FILES = { '': /^(so_thu\.json|ket_qua_sat_hach\.json|DOC_TRUOC_KHI_XOA\.txt)$/, 'sao_luu': /^(so_thu|truoc_).*\.json$/, 'sao_luu/gio': /^so_thu_.*\.json$/, 'sao_luu/ngay': /^so_thu_.*\.json$/, 'sao_luu/thang': /^so_thu_.*\.json$/,
-  'sao_luu/thu_cong': /^(so_thu|truoc_).*\.json$/, 'sao_luu/truoc_khoi_phuc': /^so_thu_.*\.json$/, 'sao_luu/hong': /^so_thu_hong_.*\.json$/, 'sao_luu/ket_qua': /^ket_qua_.*\.json$/, 'nhat_ky': /^nhat_ky_\d{4}-\d{2}\.json$/, 'dang_mo': /^(_khoa_ghi|M[-A-Z0-9]+)\.json$/ };
+  'sao_luu/thu_cong': /^(so_thu|truoc_).*\.json$/, 'sao_luu/truoc_khoi_phuc': /^so_thu_.*\.json$/, 'sao_luu/hong': /^so_thu_hong_.*\.json$/, 'sao_luu/ket_qua': /^ket_qua_.*\.json$/, 'nhat_ky': /^nhat_ky_\d{4}-\d{2}\.json$/, 'dang_mo': /^(_khoa_ghi|M[-A-Z0-9]+)\.json$/, 'luu_tru': /^luu_tru_\d{4}\.json$/ };
 const isToolFile = (path, name) => !!(TOOL_FILES[path] && TOOL_FILES[path].test(name));
 async function listDir(path){ const out = []; try { const d = path ? await subNoCreate(path) : FS.dir; for await (const [n, h] of d.entries()) if (h.kind === 'file' && isToolFile(path, n)) { const f = await h.getFile(); out.push({ name: n, h, size: f.size, at: f.lastModified }); } } catch(e){ return null; } return out.sort((a, b) => b.at - a.at); }
 let bmCur = null;
@@ -4125,9 +4133,12 @@ const IDB = { db: null,
 
 /* ---------------- HISTORY ---------------- */
 function rebuild(){
-  const idx = C.buildIndex([H.attempts]);
+  /* Kết quả ô tô (cột Hạng không bắt đầu bằng A) tách riêng, không trộn vào sát hạch mô tô */
+  const a1 = H.attempts.filter(a => !isOtoCls(a.cls)), oto = H.attempts.filter(a => isOtoCls(a.cls));
+  const idx = C.buildIndex([a1]);
   H.people = idx.people; H.dup = idx.dup; H.nameIssues = idx.issues;
-  H.maxDate = H.attempts.reduce((m, a) => a.date > m ? a.date : m, '');
+  H.maxDate = a1.reduce((m, a) => a.date > m ? a.date : m, '');
+  H.oto = C.buildIndex([oto]).people; H.otoMaxDate = oto.reduce((m, a) => a.date > m ? a.date : m, '');
   H.ev = new Map();
   for (const p of H.people.values()) H.ev.set(p.id, C.evaluate(p, S.cfg));
   renderAll();
@@ -4180,10 +4191,10 @@ function regTotals(r){
   return { paid, due, left: Math.max(0, due - paid), st };
 }
 const PST = { paid: 'Đã nộp đủ', part: 'Nộp một phần', due: 'Chưa nộp', cxl: 'Đã hủy' };
-const partsLbl = r => { const p = r.parts.join('+'); return r.kind==='lai' && r.parts.includes('H') && r.parts.includes('LT') && (!r.items.H || (r.extra && r.extra.H === r.items.H)) ? 'LT → H' : p; };
+const partsLbl = r => { if (r.kind === 'oto') return (r.rank || '') + ' ' + otoPartsLbl(r.parts); const p = r.parts.join('+'); return r.kind==='lai' && r.parts.includes('H') && r.parts.includes('LT') && (!r.items.H || (r.extra && r.extra.H === r.items.H)) ? 'LT → H' : p; };
 const ITEM = { HP: 'Học phí', LT: 'Lệ phí LT', H: 'Lệ phí Hình', GPLX: 'Phí cấp thẻ GPLX', GPLX115: 'Phí cấp thẻ GPLX', DUYET: 'Phí duyệt hồ sơ' };
 /* Một học viên chỉ được nằm trong MỘT đăng ký chưa có kết quả (nạp mới hoặc thi lại) */
-function activeReg(id, exceptId){ return S.regs.find(r => r.cccd === id && !r.cancelled && r.id !== exceptId && examOutcome(r).k === 'wait'); }
+function activeReg(id, exceptId){ return S.regs.find(r => r.cccd === id && r.kind !== 'oto' && !r.cancelled && r.id !== exceptId && examOutcome(r).k === 'wait'); }
 function activeRetake(id){ return activeReg(id); }
 const regWhere = r => `${r.kind==='moi' ? 'hồ sơ nạp mới' + (r.course ? ' khóa ' + r.course : '') : 'đăng ký thi lại ' + partsLbl(r)}, đợt ${dotLabel(r.examDate)}, đăng ký ngày ${fd(r.regDate)}`;
 function blockMsg(title, html){ dialog(`<h2>${title}</h2>${html}`, () => {}, 'Đã hiểu'); }
@@ -4605,7 +4616,7 @@ window.openRetake = id => {
 const getBy = () => { if (typeof SESSION !== 'undefined' && SESSION && SESSION.user) return SESSION.user.name; try { return localStorage.getItem('soA1.by') || ''; } catch(e){ return ''; } };
 window.payDlg = id => {
   const r = S.regs.find(x=>x.id===id), t = regTotals(r), locked = usersOn(), pb = paidByItem(r);
-  const keys = r.kind === 'moi' ? ['HP','LT','H','GPLX'] : ['LT','H','GPLX115','DUYET'];
+  const keys = r.kind === 'moi' ? ['HP','LT','H','GPLX'] : r.kind === 'oto' ? ['LT','H','DT','DUYET'] : ['LT','H','GPLX115','DUYET'];
   const rows = Object.keys(r.items).filter(k => r.items[k]).map(k => `<tr><td>${ITEM[k] || k}${(r.extra||{})[k] ? ' <span class="small muted">(gồm thu thêm ' + money(r.extra[k]) + ')</span>' : ''}</td><td class="num">${money(pb.due[k] ?? r.items[k])}</td><td class="num">${money(pb.paid[k] || 0)}</td><td class="num ${(pb.due[k] ?? r.items[k]) - (pb.paid[k] || 0) > 0 ? 'r-T' : ''}">${money(Math.max(0, (pb.due[k] ?? r.items[k]) - (pb.paid[k] || 0)))}</td></tr>`).join('');
   const defItem = keys.find(k => !r.items[k]) || keys[0];
   dialog(`<h2>Thu tiền · ${esc(r.name)}</h2><p class="small">${esc(r.kind === 'moi' ? 'Nạp mới' : 'Thi lại ' + partsLbl(r))} · đợt ${fd(r.examDate)} · ĐK ${fd(r.regDate)}</p>
@@ -4672,8 +4683,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.17.2', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.18.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.18.0', '26/12/2026', ['Bảng quy tắc (tab Dữ liệu): bảng giá theo ngày hiệu lực (giá áp theo ngày đăng ký, có xem trước ai bị ảnh hưởng trước khi lưu); các quy tắc cố định (mốc 25/07/2026, đợt 02/07/2026, thi tuần tự, bảo lưu, L+H cũ/sau, “A HOÀI”) khoá, không chỉnh được trong tool.', 'Chống thu trùng: mở hộp thu tiền là lấy dữ liệu mới nhất từ máy khác, báo khoản vừa thu trong 10 phút; ghi trùng số tiền phải xác nhận.', 'Nạp file kết quả: bảng kiểm tra từng kỳ (thí sinh, Đạt, Trượt, Vắng, không KQ, chênh so với lần trước) — sai thì “Huỷ lần nạp này”.', 'Lưu trữ theo năm (Bộ nhớ & dọn dẹp): chuyển trọn gói đăng ký đã xong của năm cũ ra luu_tru_NĂM.json, tra cứu và khôi phục được.', 'Chọn thư mục trống / khác trong khi tool đang có dữ liệu: hỏi rõ, so sánh số đăng ký trước khi gộp.', 'Ctrl+K tìm nhanh (học viên, mục, việc); Ctrl+Z hoàn tác 20 bước; Quầy có Dòng thời gian của học viên; Tổng quan có Kiểm tra cuối ngày.', 'Học viên đã đăng ký thi lại và đã trượt / vắng ở đợt đó: báo rõ khi tra cứu, khi đăng ký lại và ghi trên đăng ký mới (nhãn “Trượt đợt dd/mm”).', 'Thi lại ô tô: tab riêng, hạng B / C1… với thẻ quy tắc (Lý thuyết, Sa hình, Đường trường; bảng giá theo ngày hiệu lực; bảo lưu), đợt thi ô tô riêng, ghi kết quả tay, nạp file kết quả ô tô tự tách khỏi mô tô; tiền dùng chung sổ thu, chốt quỹ.', 'Bộ kiểm tra tự động bằng dữ liệu giả (tests/) chạy trước mỗi lần phát hành.']],
   ['3.17.2', '18/12/2026', ['Di chuyển / dọn / xoay vòng / quản lý sao lưu chỉ nhận đúng file do tool tạo (so_thu…, ket_qua…, nhat_ky_…, DOC_TRUOC_KHI_XOA.txt trong các thư mục sao_luu, nhat_ky, dang_mo). File, thư mục của phần mềm khác để chung thư mục: không chép, không xoá, không hiện trong danh sách.']],
   ['3.17.1', '18/12/2026', ['Di chuyển dữ liệu: bấm “Chọn thư mục mới…” là mở ngay hộp chọn thư mục (xin quyền ghi), sau đó mới xác nhận + mật khẩu; báo rõ lý do nếu trình duyệt không mở được hộp chọn. Bảng xác nhận hiện đường đi, số file, dung lượng.', 'Mọi hộp thoại: nhấn Enter trong ô nhập = bấm nút xác nhận (trước đây Enter đóng hộp thoại, thao tác bị bỏ qua).']],
   ['3.17.0', '18/12/2026', ['Tiêu đề: chip trạng thái dữ liệu (Chưa liên kết / Đang lưu… / Đã liên kết · Đã lưu giờ / LỖI LƯU), chip Cloud và chip cảnh báo; bấm mở bảng “Dữ liệu & an toàn”.', 'Đồng bộ Cloud: liên kết 1 thư mục trong Google Drive / OneDrive trên máy, tool chép bản sao (kèm bản theo ngày) ngay sau mỗi lần lưu, đọc lại kiểm tra mã.', 'Cấm xoá: xoá file sao lưu, xoá vĩnh viễn thùng rác, dọn mục cần cân nhắc, xoá toàn bộ sổ, xoá kết quả đã nạp, dọn thư mục cũ khi di chuyển → phải nhập mật khẩu bảo vệ dữ liệu; nhập sai ghi nhật ký. Thư mục ghi rõ mức bảo vệ; thêm file DOC_TRUOC_KHI_XOA.txt trong thư mục dữ liệu.', 'Di chuyển dữ liệu sang ổ / thư mục khác: chép toàn bộ, đọc lại so từng byte, khớp 100% mới chuyển, rồi mới dọn thư mục cũ; lỗi giữa chừng thì giữ nguyên thư mục cũ.', 'Cấp cứu: gói cứu hộ (tải / mở), file so_thu.json bị xoá ngoài tool thì tự ghi lại ngay và báo; thư mục bị xoá / đổi tên / ổ đầy được báo rõ lý do; thanh cấp cứu khi tool lỗi khởi động; lưu ngay khi thu nhỏ / rời cửa sổ.', 'Chọn thư mục mở thẳng tại thư mục đang dùng; lần đầu mở tool hỏi nơi lưu; cảnh báo khi chọn Tải xuống / Desktop / Tài liệu.']],
@@ -4836,6 +4848,7 @@ function renderTrash(){
 
 /* ---------------- DANH SÁCH ĐĂNG KÝ THI LẠI ---------------- */
 function examOutcome(r){
+  if (r.kind === 'oto') return otoOutcome(r);
   if (r.hold) return { k: 'hold', l: HOLD_T[r.hold.type] || 'Hoãn' };
   if (!r.examDate) return { k: 'wait', l: '' };
   const p = H.people.get(r.cccd), a = p && p.attempts.find(a => a.date === r.examDate);
@@ -4878,7 +4891,7 @@ function renderTL(){
       <td><input type="checkbox" class="tlChk" data-id="${r.id}" ${tlSel.has(r.id)?'checked':''} aria-label="Chọn"></td><td class="num">${i+1}</td>
       <td><a href="#" data-q="${r.cccd}">${esc(r.name)}</a></td><td class="mono">${esc(mask(r.cccd))}${cccdIssues(r.cccd, (H.people.get(r.cccd) || r).dob).length ? `<span class="cw-ic" title="${esc('Số CCCD có dấu hiệu sai: ' + cccdIssues(r.cccd, (H.people.get(r.cccd) || r).dob).join('; ') + ((r.cccdChecked || ccChk(r.cccd)) ? ' · đã đối chiếu CCCD gốc ' + fd((r.cccdChecked || ccChk(r.cccd)).at.slice(0, 10)) : ' · CHƯA đối chiếu'))}">⚠</span>` : ''}</td><td class="mono">${esc(typeof r.dob==='string'&&r.dob.includes('-')?fd(r.dob):r.dob||'')}</td><td class="mono">${r.phone ? `<a href="#" class="phf" data-ph="${esc(phoneKey(r.phone))}" title="Lọc những người cùng SĐT / người nhận này">${esc(r.phone)}</a>` : ''}</td>
       <td class="small" style="white-space:normal;min-width:180px">${regAddr(r) ? esc(regAddr(r)) : '<span class="muted">không có trong dữ liệu</span>'}</td>
-      <td><b>${esc(partsLbl(r))}</b>${r.items.GPLX115?' <span class="small muted">+GPLX</span>':''}${regIssues(r).length ? ` <button class="b s" style="color:var(--bad);border-color:var(--bad)" title="${esc(regIssues(r).join('; '))}" onclick="showIssues('${r.id}')">Cần kiểm tra</button>` : ''}</td><td class="mono">${ev?fd(ev.lastDate):''}</td><td class="mono">${fd(r.examDate)}</td><td class="mono">${fd(r.regDate)}</td>
+      <td><b>${esc(partsLbl(r))}</b>${r.items.GPLX115?' <span class="small muted">+GPLX</span>':''}${prevFailTag(r)}${regIssues(r).length ? ` <button class="b s" style="color:var(--bad);border-color:var(--bad)" title="${esc(regIssues(r).join('; '))}" onclick="showIssues('${r.id}')">Cần kiểm tra</button>` : ''}</td><td class="mono">${ev?fd(ev.lastDate):''}</td><td class="mono">${fd(r.examDate)}</td><td class="mono">${fd(r.regDate)}</td>
       <td class="num">${money(t.due)}</td><td class="num">${money(t.paid)}</td><td class="num ${t.left?'r-T':''}">${t.left?money(t.left):''}</td>
       <td><span class="pill p-${t.st}">${PST[t.st]}</span></td><td>${o.k==='D'||o.k==='T'||o.k==='V'?`<span class="r-${o.k}">${o.l}</span>`:`<span class="small muted">${o.l}</span>`}</td>
       <td class="small">${esc(r.note||'')}</td>
@@ -8116,7 +8129,7 @@ function guardDelete(label, fn, danger){
   setTimeout(() => { const e = $('#pgPw'); if (e) e.focus(); }, 50);
 }
 /* Mức bảo vệ của từng thư mục con */
-const PROTECT_LV = { '': 'core', 'sao_luu/thang': 'high', 'sao_luu/thu_cong': 'high', 'sao_luu/truoc_khoi_phuc': 'high', 'sao_luu/hong': 'high', 'sao_luu': 'high', 'nhat_ky': 'high', 'sao_luu/gio': 'norm', 'sao_luu/ngay': 'norm', 'sao_luu/ket_qua': 'norm' };
+const PROTECT_LV = { '': 'core', 'sao_luu/thang': 'high', 'sao_luu/thu_cong': 'high', 'sao_luu/truoc_khoi_phuc': 'high', 'sao_luu/hong': 'high', 'sao_luu': 'high', 'nhat_ky': 'high', 'sao_luu/gio': 'norm', 'sao_luu/ngay': 'norm', 'sao_luu/ket_qua': 'norm', 'luu_tru': 'high' };
 const PROTECT_TXT = { core: ['CẤM XOÁ', 'p-due'], high: ['CẤP CAO · cần mật khẩu', 'p-part'], norm: ['Tự xoay vòng · xoá tay cần mật khẩu', 'p-cxl'] };
 
 /* ---------------- Trạng thái lưu ---------------- */
@@ -8160,7 +8173,7 @@ window.addEventListener('beforeunload', e => { if (FS.ready() && !FS.err && (fsD
 let readmeDone = false;
 async function folderReadme(){
   if (readmeDone || !FS.ready()) return; readmeDone = true;
-  const txt = `THƯ MỤC DỮ LIỆU - SỔ SÁT HẠCH A1 (${ORG_SITE})\r\n\r\nKHÔNG XOÁ, KHÔNG ĐỔI TÊN, KHÔNG DI CHUYỂN CÁC FILE / THƯ MỤC TRONG ĐÂY BẰNG TAY.\r\nMuốn chuyển sang ổ khác: mở tool > Dữ liệu > "Di chuyển dữ liệu sang ổ / thư mục khác".\r\nMuốn xoá: làm trong tool, cần mật khẩu bảo vệ dữ liệu.\r\nTool chỉ chép / xoá file của chính nó; file của phần mềm khác để chung thư mục không bị đụng tới.\r\n\r\nCẤM XOÁ:\r\n  so_thu.json              hồ sơ, đăng ký, tiền thu, đợt thi (bản đang dùng)\r\n  ket_qua_sat_hach.json    kết quả sát hạch đã nạp\r\nCẤP CAO (giữ vĩnh viễn):\r\n  sao_luu\\thang  sao_luu\\thu_cong  sao_luu\\truoc_khoi_phuc  sao_luu\\hong  nhat_ky\r\nTỰ XOAY VÒNG (tool tự dọn):\r\n  sao_luu\\gio (72 bản)  sao_luu\\ngay (180 bản)  sao_luu\\ket_qua (15 bản)\r\nTẠM:\r\n  dang_mo    dấu máy đang mở tool\r\n\r\nCẤP CỨU: mở tool > Dữ liệu > Khôi phục, hoặc mở "gói cứu hộ" (CUU_HO_...json).\r\n`;
+  const txt = `THƯ MỤC DỮ LIỆU - SỔ SÁT HẠCH A1 (${ORG_SITE})\r\n\r\nKHÔNG XOÁ, KHÔNG ĐỔI TÊN, KHÔNG DI CHUYỂN CÁC FILE / THƯ MỤC TRONG ĐÂY BẰNG TAY.\r\nMuốn chuyển sang ổ khác: mở tool > Dữ liệu > "Di chuyển dữ liệu sang ổ / thư mục khác".\r\nMuốn xoá: làm trong tool, cần mật khẩu bảo vệ dữ liệu.\r\nTool chỉ chép / xoá file của chính nó; file của phần mềm khác để chung thư mục không bị đụng tới.\r\n\r\nCẤM XOÁ:\r\n  so_thu.json              hồ sơ, đăng ký, tiền thu, đợt thi (bản đang dùng)\r\n  ket_qua_sat_hach.json    kết quả sát hạch đã nạp\r\nCẤP CAO (giữ vĩnh viễn):\r\n  sao_luu\\thang  sao_luu\\thu_cong  sao_luu\\truoc_khoi_phuc  sao_luu\\hong  nhat_ky  luu_tru (đăng ký năm cũ đã lưu trữ)\r\nTỰ XOAY VÒNG (tool tự dọn):\r\n  sao_luu\\gio (72 bản)  sao_luu\\ngay (180 bản)  sao_luu\\ket_qua (15 bản)\r\nTẠM:\r\n  dang_mo    dấu máy đang mở tool\r\n\r\nCẤP CỨU: mở tool > Dữ liệu > Khôi phục, hoặc mở "gói cứu hộ" (CUU_HO_...json).\r\n`;
   try { const cur = await FS.readText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt'); if (cur !== txt) await FS.writeText(FS.dir, 'DOC_TRUOC_KHI_XOA.txt', txt); } catch(e){}
 }
 
@@ -8314,6 +8327,10 @@ const RISKY_DIR = /^(downloads|tải xuống|desktop|màn hình nền|documents|
     let d; try { d = await window.showDirectoryPicker({ id: 'soSatHachA1', mode: 'readwrite', startIn: this.dir || 'documents' }); } catch(e){ return; }
     if (CLOUD.dir && await d.isSameEntry(CLOUD.dir)) return blockMsg('Đây là thư mục Cloud', '<p>Thư mục này đang dùng làm bản sao Cloud. Thư mục dữ liệu phải là thư mục khác.</p>');
     if (RISKY_DIR.test(d.name)) { const ok = await new Promise(r => dialog(`<h2>⚠ Không nên lưu dữ liệu ở “${esc(d.name)}”</h2><p class="small">Lý do: các thư mục Tải xuống / Desktop / Tài liệu / Temp hay bị dọn dẹp, đồng bộ hoặc xoá nhầm, và nằm trên ổ C: — cài lại Windows là mất.</p><p class="small">Nên tạo thư mục riêng, vd. <span class="mono">D:\\SoSatHachA1</span>.</p>`, () => r(true), 'Vẫn dùng thư mục này')); if (!ok) return; }
+    /* Chọn nhầm thư mục trống / thư mục khác trong khi tool đang có dữ liệu → hỏi rõ trước khi ghi */
+    { const ex = await FS.readText(d, 'so_thu.json'), nReg = S.regs.length, nPay = S.pays.length;
+      if (!ex && (nReg || nPay)) { const ok = await new Promise(r => dialog(`<h2>⚠ Thư mục “${esc(d.name)}” chưa có dữ liệu</h2><p>Tool đang có <b>${nReg} đăng ký, ${nPay} khoản thu</b> (bản trong trình duyệt${S.savedAt ? ', lưu lúc ' + new Date(S.savedAt).toLocaleString('vi-VN') : ''}).</p><div class="alert small">Nếu dữ liệu thật đang nằm ở <b>thư mục khác</b> (vd. Chrome vừa mất quyền, cài lại trình duyệt), hãy bấm Huỷ và chọn <b>đúng thư mục đó</b>. Chỉ bấm “Dùng thư mục mới này” khi muốn lưu dữ liệu hiện có vào thư mục trống này.</div>`, () => r(true), 'Dùng thư mục mới này')); if (!ok) return; }
+      if (ex) { const u = await unpackState(ex); if (u.ok && u.data) { const a = (u.data.regs || []).length, b = (u.data.pays || []).length; if (Math.abs(a - nReg) > 20 || Math.abs(b - nPay) > 20) { const ok = await new Promise(r => dialog(`<h2>So sánh dữ liệu</h2><div class="tw"><table><tr><th></th><th class="num">Đăng ký</th><th class="num">Khoản thu</th><th>Lưu lúc</th></tr><tr><td>Trong thư mục “${esc(d.name)}”</td><td class="num">${a}</td><td class="num">${b}</td><td class="small">${u.head && u.head.savedAt ? new Date(u.head.savedAt).toLocaleString('vi-VN') : ''}</td></tr><tr><td>Đang mở trong tool</td><td class="num">${nReg}</td><td class="num">${nPay}</td><td class="small">${S.savedAt ? new Date(S.savedAt).toLocaleString('vi-VN') : ''}</td></tr></table></div><p class="small">Tiếp tục: tool <b>gộp</b> hai bên (không mất bên nào). Chọn nhầm thì bấm Huỷ.</p>`, () => r(true), 'Gộp và dùng thư mục này')); if (!ok) return; } } } }
     this.dir = d; this.perm = 'granted'; this.err = null; this.errKind = ''; this.missingAt = 0; readmeDone = false; await IDB.put('dir', d);
     { const p = dirPathOf(); if (p && !p.replace(/[\\/]+$/, '').toLowerCase().endsWith(d.name.toLowerCase())) try { localStorage.removeItem('soA1.dirPath'); } catch(e){} }
     logA('Chọn thư mục lưu dữ liệu', '', '', d.name); await this.sync(); FS.ver++; await this.writeState();
@@ -8426,6 +8443,478 @@ function firstRun(){
     <ul class="small" style="padding-left:18px"><li>Nên tạo thư mục riêng ở ổ khác ổ C:, vd. <span class="mono">D:\\SoSatHachA1</span>.</li><li>Không chọn Tải xuống, Desktop, Tài liệu.</li><li>Sau đó có thể liên kết thêm 1 thư mục trong Google Drive / OneDrive để có bản sao trên Cloud.</li></ul>
     <div class="alert bad small">Chưa chọn thư mục = dữ liệu chỉ nằm trong trình duyệt, xoá lịch sử duyệt web là mất.</div>`, () => FS.pick(), 'Chọn thư mục…');
 }
+
+/* =====================================================================
+   PLUS — Bảng quy tắc (giá theo ngày hiệu lực, quy tắc cố định khoá), chống thu trùng,
+   kiểm tra file nạp kết quả, lưu trữ theo năm, hoàn tác, tìm nhanh Ctrl+K,
+   dòng thời gian học viên, kiểm tra cuối ngày, báo "đã trượt ở đợt đã đăng ký"
+   ===================================================================== */
+
+/* Hoàn tác: khai báo trước vì adoptState (bọc bên dưới) dùng tới */
+const UNDO = { stack: [], last: null, lastAt: 0, busy: false, max: 20 };
+function undoReset(){ UNDO.stack = []; try { UNDO.last = JSON.stringify(S); } catch(e){ UNDO.last = null; } UNDO.lastAt = Date.now(); }
+
+/* ---------------- 1. BẢNG QUY TẮC ---------------- */
+/* Quy tắc cố định theo quy định — KHÔNG cho chỉnh trong tool (sửa sẽ làm sai phí đã thu) */
+const FIXED_RULES = { cutoff: '2026-07-25', cutoffBoth: '2026-07-25', cutoffLT: '2026-07-25', seqDate: '2026-07-25', extraBatches: ['2026-07-02'], basis: 'exam', absentAsFail: true, reserveMonths: 12 };
+const PRICE_KEYS = ['LT', 'H', 'GPLX', 'DUYET', 'HP'];
+const PRICE_L = { LT: 'Lệ phí LT', H: 'Lệ phí Hình', GPLX: 'Phí cấp GPLX', DUYET: 'Phí duyệt hồ sơ', HP: 'Học phí (nạp mới)' };
+function priceRows(){ const h = S.cfg.priceHist; return (Array.isArray(h) && h.length ? h : [Object.assign({ from: '2000-01-01', note: 'Giá ban đầu' }, S.cfg.prices)]).slice().sort((a, b) => a.from.localeCompare(b.from)); }
+function pricesAt(d){ const rows = priceRows(); let p = rows[0]; for (const r of rows) if (r.from <= (d || todayISO())) p = r; const o = {}; for (const k of PRICE_KEYS) o[k] = +p[k] || 0; return o; }
+function applyFixed(){ if (!S || !S.cfg) return; Object.assign(S.cfg, JSON.parse(JSON.stringify(FIXED_RULES)));
+  if (!Array.isArray(S.cfg.priceHist) || !S.cfg.priceHist.length) S.cfg.priceHist = [Object.assign({ from: '2000-01-01', note: 'Giá ban đầu' }, S.cfg.prices)];
+  S.cfg.prices = Object.assign({}, S.cfg.prices, pricesAt(todayISO())); }
+{ const f0 = C.fee; C.fee = (res, cfg, regDate) => f0(res, Object.assign({}, cfg, { prices: pricesAt(regDate || todayISO()) }), regDate); }
+{ const o = adoptState; adoptState = function(){ const r = o.apply(this, arguments); applyFixed(); if (!UNDO.busy) undoReset(); return r; }; }
+applyFixed();
+
+function renderRules(){
+  const box = $('#rulesBox'); if (!box) return;
+  const rows = priceRows(), cur = pricesAt(todayISO()), today = todayISO();
+  box.innerHTML = `<h3 style="margin-top:0">Bảng giá thi lại mô tô A1 — theo ngày hiệu lực</h3>
+    <p class="small muted" style="margin:0 0 6px">Giá áp dụng theo <b>ngày đăng ký</b>. Đổi giá: thêm một dòng “từ ngày …”, các đăng ký trước ngày đó giữ nguyên giá cũ.</p>
+    <div class="tw"><table><tr><th>Từ ngày</th>${PRICE_KEYS.map(k => `<th class="num">${PRICE_L[k]}</th>`).join('')}<th>Ghi chú</th><th></th></tr>
+    ${rows.map((r, i) => { const on = r.from <= today && (!rows[i + 1] || rows[i + 1].from > today);
+      return `<tr${on ? ' style="background:var(--ok-bg,#e9f7ef)"' : ''}><td class="mono">${r.from === '2000-01-01' ? 'Ban đầu' : fd(r.from)}${on ? ' <span class="pill p-paid">đang áp dụng</span>' : r.from > today ? ' <span class="pill p-part">sắp áp dụng</span>' : ''}</td>${PRICE_KEYS.map(k => `<td class="num mono">${money(r[k])}</td>`).join('')}<td class="small">${esc(r.note || '')}${r.by ? ` <span class="muted">· ${esc(r.by)}</span>` : ''}</td><td>${i === rows.length - 1 && i > 0 ? `<button class="b s" onclick="delPriceRow()">Xoá</button>` : ''}</td></tr>`; }).join('')}</table></div>
+    <div class="row" style="margin-top:8px"><button class="b p" onclick="addPriceRow()">Thêm mức giá mới…</button></div>
+    <h3>🔒 Quy tắc cố định (theo quy định — không chỉnh trong tool)</h3>
+    <div class="dc-warn">${[
+      ['Mốc 25/07/2026', 'Thi rớt gần nhất trong ngày 25/07/2026 hoặc trước đó → thu thêm phí cấp GPLX ' + money(cur.GPLX) + '. Sau 25/07/2026 → hình thức mới, chỉ thu phần rớt.'],
+      ['Đợt ngoại lệ 02/07/2026', 'Thi lại từ đợt 02/07/2026 luôn cộng phí GPLX (đợt này chưa đóng 115k).'],
+      ['Thi tuần tự (đợt sau 25/07/2026)', 'Trượt / vắng LT thì chưa được thi Hình → chỉ thu lại LT, lệ phí Hình đã nộp được giữ.'],
+      ['Căn cứ & người vắng', 'So mốc theo ngày thi rớt gần nhất. Vắng phần nào nộp lại lệ phí phần đó.'],
+      ['Bảo lưu tiền', 'Chỉ bảo lưu Hình 70k khi vắng cả 2 phần hoặc trượt LT (đợt sau mốc); GPLX 115k giữ tới khi đạt. LT 60k và phí duyệt 50k không hoàn.'],
+      ['Bảo lưu kết quả', '12 tháng kể từ ngày Đạt từng phần; dòng “X” không gia hạn.'],
+      ['DS thu phí: L+H cũ / sau', 'L+H cũ = thi trước 01/07/2026 và 2 kỳ 02/07/2026, 25/07/2026. Còn lại là L+H sau.'],
+      ['“' + FEE_RIENG + '”', 'Người có chữ “' + FEE_RIENG + '” ở cột SĐT / người nhận tự thanh toán riêng, không thu ở tool → tách sheet riêng trong DS thu phí, không tính vào danh sách nợ cuối ngày.']
+    ].map(([t, d]) => `<div class="dc-w info"><b>🔒 ${esc(t)}</b><div class="small">${esc(d)}</div></div>`).join('')}</div>
+    <h3>Chỉnh được</h3>
+    <div class="row"><label class="f">Ngày sát hạch dự kiến (khi chưa có đợt)<input type="date" id="rExam" value="${S.cfg.examDate || ''}"></label><label class="f">Báo “sắp hết hạn bảo lưu” trước (ngày)<input id="rSoon" class="mono" inputmode="numeric" style="width:90px" value="${S.cfg.soonDays || 30}"></label><button class="b" onclick="saveRuleMisc()">Lưu</button></div>`;
+}
+window.saveRuleMisc = () => { S.cfg.examDate = $('#rExam').value || S.cfg.examDate; S.cfg.soonDays = Math.max(1, toNum($('#rSoon').value) || 30); logA('Đổi cài đặt', '', '', `ngày SH dự kiến ${fd(S.cfg.examDate)}, sắp hết hạn ${S.cfg.soonDays} ngày`); save(); rebuild(); toast('Đã lưu'); };
+/* Ai bị ảnh hưởng nếu thêm dòng giá mới (đăng ký chưa thi, ngày đăng ký từ ngày hiệu lực) */
+function priceImpact(row){
+  const keep = S.cfg.priceHist; S.cfg.priceHist = priceRows().filter(r => r.from !== row.from).concat([row]);
+  const out = [];
+  try { for (const r of S.regs) { if (r.kind !== 'lai' || r.cancelled || r.hold || examOutcome(r).k !== 'wait' || (r.regDate || '') < row.from) continue;
+    const ev = evalFor(r.cccd, r.examDate); if (!ev || ev.status === 'DAT') continue;
+    const f = C.fee(ev, S.cfg, r.regDate), old = Object.values(r.items).reduce((a, b) => a + b, 0), extra = Object.values(r.extra || {}).reduce((a, b) => a + b, 0), nw = f.total + extra;
+    if (nw !== old) out.push({ r, old, nw }); } } finally { S.cfg.priceHist = keep; }
+  return out;
+}
+window.addPriceRow = () => requireAdmin('Thêm mức giá mới', () => {
+  const cur = pricesAt(todayISO());
+  dialog(`<h2>Thêm mức giá mới</h2><div class="row"><label class="f">Áp dụng cho đăng ký từ ngày<input type="date" id="prFrom" value="${todayISO()}"></label></div>
+    <div class="row" style="margin-top:8px">${PRICE_KEYS.map(k => `<label class="f">${PRICE_L[k]}<input id="pr_${k}" class="mono" inputmode="numeric" value="${cur[k]}" style="width:120px"></label>`).join('')}</div>
+    <label class="f" style="margin-top:8px">Căn cứ / ghi chú (số văn bản…)<input id="prNote"></label>
+    <div id="prImp" style="margin-top:10px"></div>`, () => {
+    const row = readRow(); if (!row) return;
+    if (priceRows().some(r => r.from === row.from)) return blockMsg('Trùng ngày', '<p>Đã có mức giá bắt đầu đúng ngày này. Xoá dòng cũ hoặc chọn ngày khác.</p>');
+    S.cfg.priceHist = priceRows().concat([row]); applyFixed();
+    const imp = priceImpact(row);
+    logA('Thêm mức giá mới', '', '', `từ ${fd(row.from)}: ${PRICE_KEYS.map(k => k + ' ' + money(row[k])).join(', ')}${row.note ? ' · ' + row.note : ''}`); save(); rebuild(); renderRules();
+    if (imp.length) blockMsg('Đã lưu mức giá mới', `<p>${imp.length} đăng ký chưa thi (đăng ký từ ${fd(row.from)}) đang giữ số tiền theo giá cũ. Muốn áp giá mới cho họ, bấm <b>Tính lại lệ phí tất cả</b> ở tab Đăng ký thi lại (có xem trước từng người).</p>`); else toast('Đã lưu mức giá mới');
+  }, 'Lưu mức giá');
+  const readRow = () => { const from = $('#prFrom').value; if (!from) { toast('Chưa chọn ngày'); return null; } const r = { from, note: C.norm($('#prNote').value), at: nowISO(), by: curUser() || '' }; for (const k of PRICE_KEYS) r[k] = toNum($('#pr_' + k).value); return r; };
+  const draw = () => { const row = readRow(); if (!row) return; const imp = priceImpact(row), diff = imp.reduce((a, x) => a + x.nw - x.old, 0);
+    $('#prImp').innerHTML = `<div class="alert ${imp.length ? 'warn' : 'ok'} small"><b>Xem trước ảnh hưởng:</b> ${imp.length ? `${imp.length} đăng ký chưa thi (ĐK từ ${fd(row.from)}) sẽ có lệ phí khác, tổng chênh <b>${diff > 0 ? '+' : ''}${money(diff)} đ</b>. Số tiền của họ <b>không tự đổi</b>; muốn áp dụng thì dùng “Tính lại lệ phí tất cả”.` : 'không có đăng ký đang chờ nào bị đổi lệ phí.'}${row.from < todayISO() ? '<br>⚠ Ngày hiệu lực ở quá khứ: đăng ký mới ghi lùi ngày sẽ dùng giá này.' : ''}</div>
+      ${imp.length ? `<div class="tw" style="max-height:30vh"><table><tr><th>Họ tên</th><th>Đợt</th><th>ĐK</th><th class="num">Đang thu</th><th class="num">Giá mới</th></tr>${imp.slice(0, 40).map(x => `<tr><td>${esc(x.r.name)}</td><td class="mono">${fd(x.r.examDate)}</td><td class="mono">${fd(x.r.regDate)}</td><td class="num">${money(x.old)}</td><td class="num"><b>${money(x.nw)}</b></td></tr>`).join('')}</table></div>` : ''}`; };
+  document.querySelectorAll('#prFrom,' + PRICE_KEYS.map(k => '#pr_' + k).join(',')).forEach(e => e.addEventListener('input', draw)); draw();
+});
+window.delPriceRow = () => { const rows = priceRows(), last = rows[rows.length - 1]; if (rows.length < 2) return;
+  guardDelete('Xoá mức giá từ ' + fd(last.from), () => { S.cfg.priceHist = rows.slice(0, -1); applyFixed(); logA('Xoá mức giá', '', '', 'từ ' + fd(last.from)); save(); rebuild(); renderRules(); toast('Đã xoá mức giá'); }, 'Đăng ký đã tạo theo mức giá này giữ nguyên số tiền; chỉ đăng ký mới bị ảnh hưởng.'); };
+
+/* ---------------- 3. CHỐNG THU TRÙNG GIỮA CÁC MÁY ---------------- */
+const DUP_MIN = 10;
+const recentPays = (cccd, min = DUP_MIN) => S.pays.filter(p => p.cccd === cccd && p.amount > 0 && p.method !== 'BL' && p.createdAt && Date.now() - Date.parse(p.createdAt) < min * 60e3);
+{ const o = addPay; addPay = function(p){
+  if (p && p.amount > 0 && p.method !== 'BL' && !p.__force) { const dup = recentPays(p.cccd).find(x => Math.round(x.amount) === Math.round(+p.amount) && (x.regId === p.regId || !p.regId));
+    if (dup && !window.confirm(`CẢNH BÁO THU TRÙNG\n\nNgười này vừa được thu ${money(dup.amount)} đ lúc ${new Date(dup.createdAt).toLocaleTimeString('vi-VN')} (${dup.no || ''}, người thu ${dup.by || '?'}${dup.machine && dup.machine !== MACHINE ? ', MÁY KHÁC' : ''}).\n\nVẫn ghi thêm khoản ${money(p.amount)} đ nữa?`)) { logA('Chặn thu trùng', p.cccd, '', `${money(p.amount)} — trùng ${dup.no || ''}`); throw new Error('Đã huỷ ghi thu trùng'); } }
+  delete p.__force; return o.apply(this, arguments); }; }
+window.addEventListener('unhandledrejection', e => { if (e.reason && /thu trùng/.test(e.reason.message || '')) { e.preventDefault(); toast('Đã huỷ, không ghi thu trùng'); } });
+window.addEventListener('error', e => { if (/thu trùng/.test(e.message || '')) { e.preventDefault(); toast('Đã huỷ, không ghi thu trùng'); } });
+{ const o = window.payDlg; window.payDlg = async id => {
+  if (FS.ready() && !FS.writing) { try { await FS.poll(); } catch(e){} }   /* lấy khoản thu mới nhất từ máy khác trước khi thu */
+  o(id); const r = S.regs.find(x => x.id === id); if (!r) return;
+  const rec = recentPays(r.cccd); if (rec.length && $('#dlg').open) $('#dlgForm h2').insertAdjacentHTML('afterend', `<div class="alert bad small">⚠ Người này vừa được thu: ${rec.map(p => `<b>${money(p.amount)} đ</b> lúc ${new Date(p.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} (${esc(p.no || '')}, ${esc(p.by || '?')}${p.machine && p.machine !== MACHINE ? ', <b>máy khác</b>' : ''})`).join('; ')}. Kiểm tra kỹ trước khi thu thêm.</div>`); }; }
+
+/* ---------------- 4. KIỂM TRA FILE KẾT QUẢ SAU KHI NẠP (giữ hoặc huỷ) ---------------- */
+{ const o = readFiles; readFiles = async function(files){
+  const before = { attempts: H.attempts.slice(), issues: H.issues.slice(), files: H.files.slice(), addrBook: Object.assign({}, H.addrBook), fees: Object.assign({}, H.fees), at: H.at }, sBefore = JSON.stringify(S);
+  const oldBy = new Map(); for (const a of H.attempts) { const m = oldBy.get(a.date) || { n: 0 }; m.n++; oldBy.set(a.date, m); }
+  const iss0 = H.issues.length; await o.call(this, files);
+  const newAt = H.attempts.filter(a => !before.attempts.includes(a)), dates = [...new Set(newAt.map(a => a.date))].sort();
+  if (!dates.length) return;
+  const nameOf = new Map(); for (const a of before.attempts) nameOf.set(a.cccd, a.name);
+  const warn = [], rows = dates.map(d => { const L = newAt.filter(a => a.date === d), c = k => L.filter(a => (a.kq || (a.lt === 'V' && a.h === 'V' ? 'V' : '')) === k).length, old = oldBy.get(d), oto = L.filter(a => isOtoCls(a.cls)).length;
+    const badName = L.filter(a => nameOf.has(a.cccd) && fold(nameOf.get(a.cccd)) !== fold(a.name)).length, noKq = L.filter(a => !a.kq && !(a.lt === 'V' && a.h === 'V')).length;
+    if (old && Math.abs(L.length - old.n) > Math.max(3, old.n * 0.1)) warn.push(`Kỳ ${fd(d)}: lần trước có ${old.n} thí sinh, lần này ${L.length} — chênh nhiều, kiểm tra có nạp nhầm file / thiếu sheet không.`);
+    if (d > todayISO()) warn.push(`Kỳ ${fd(d)} ở tương lai — kiểm tra ô “Ngày SH” trong file.`);
+    if (noKq > L.length * 0.2) warn.push(`Kỳ ${fd(d)}: ${noKq}/${L.length} dòng không có cột Kết quả — có thể file đổi mẫu, tool đọc sai cột.`);
+    if (badName) warn.push(`Kỳ ${fd(d)}: ${badName} người cùng CCCD nhưng khác tên so với dữ liệu cũ.`);
+    return `<tr><td class="mono"><b>${fd(d)}</b></td><td class="num">${L.length}</td><td class="num r-D">${c('D')}</td><td class="num r-T">${c('T')}</td><td class="num">${c('V')}</td><td class="num">${noKq || ''}</td><td class="num">${oto || ''}</td><td class="small">${old ? `thay bản cũ (${old.n})` : 'kỳ mới'}</td></tr>`; });
+  const iss = H.issues.length - iss0; if (iss) warn.push(`${iss} dòng có lỗi (CCCD sai độ dài, kết quả lạ…) — xem tab Dữ liệu → Lỗi dữ liệu.`);
+  dialog(`<h2>Kiểm tra dữ liệu vừa nạp</h2><div class="tw"><table><tr><th>Kỳ</th><th class="num">Thí sinh</th><th class="num">Đạt</th><th class="num">Trượt</th><th class="num">Vắng</th><th class="num">Không KQ</th><th class="num">Ô tô</th><th></th></tr>${rows.join('')}</table></div>
+    ${warn.length ? `<div class="dc-warn">${warn.map(w => `<div class="dc-w warn small">⚠ ${esc(w)}</div>`).join('')}</div>` : '<div class="alert ok small" style="margin-top:8px">Không thấy gì bất thường.</div>'}
+    <p class="small muted">Đối chiếu số thí sinh / Đạt / Trượt với biên bản của Hội đồng. Sai thì bấm “Huỷ lần nạp này” để trả lại dữ liệu như trước.</p>`, () => toast('Đã giữ dữ liệu vừa nạp'), 'Giữ dữ liệu');
+  const cancel = $('#dlgOk').previousElementSibling; cancel.textContent = 'Huỷ lần nạp này';
+  cancel.onclick = async ev => { ev.preventDefault(); $('#dlg').close();
+    Object.assign(H, before); UNDO.busy = true; adoptState(JSON.parse(sBefore)); UNDO.busy = false; rebuild();
+    await IDB.put('hist', { attempts: H.attempts, issues: H.issues, files: H.files, addrBook: H.addrBook, fees: H.fees, at: H.at });
+    logA('Huỷ lần nạp file kết quả', '', '', files.map(f => f.name).join(', ')); save(); await FS.writeHist(); renderAll(); $('#loadMsg').innerHTML = '<div class="alert">Đã huỷ lần nạp vừa rồi, dữ liệu như trước.</div>'; toast('Đã huỷ lần nạp'); };
+}; }
+
+/* ---------------- 6. LƯU TRỮ THEO NĂM ---------------- */
+/* Chuyển đăng ký đã xong xuôi (đã thi, đủ tiền, không còn bảo lưu) của năm cũ ra file luu_tru/luu_tru_NĂM.json.
+   Chỉ chuyển trọn gói: đăng ký + khoản thu + biên bản chốt quỹ + phiếu bảo lưu liên quan — không để lại tham chiếu treo. */
+function archPlan(year){
+  const lim = new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10), why = new Map();
+  let regs = S.regs.filter(r => (r.examDate || '').slice(0, 4) === year);
+  regs = regs.filter(r => { const o = examOutcome(r).k, t = regTotals(r);
+    const no = r.examDate >= lim ? 'đợt chưa đủ 12 tháng' : (o === 'wait' || o === 'hold') && !r.cancelled ? 'chưa có kết quả' : r.hold && holdState(r) === 'wait' ? 'đang hoãn' : !r.cancelled && t.left > 0 ? 'còn nợ' : (S.credits || []).some(c => c.fromReg === r.id && c.status === 'open') ? 'còn tiền bảo lưu' : '';
+    if (no) why.set(no, (why.get(no) || 0) + 1); return !no; });
+  let set = new Set(regs.map(r => r.id)), pays, closings, credits;
+  for (let k = 0; k < 10; k++) {
+    pays = S.pays.filter(p => set.has(p.regId)); const pIds = new Set(pays.map(p => p.id));
+    closings = (S.closings || []).filter(c => c.payIds.some(id => pIds.has(id)));
+    credits = (S.credits || []).filter(c => set.has(c.fromReg) || c.uses.some(u => set.has(u.regId)) || pays.some(p => p.creditId === c.id));
+    const bad = new Set();
+    for (const c of closings) if (!c.payIds.every(id => pIds.has(id))) c.payIds.forEach(id => { const p = pays.find(x => x.id === id); if (p) bad.add(p.regId); });
+    for (const c of credits) if (c.status === 'open' || !(set.has(c.fromReg) || !S.regs.some(r => r.id === c.fromReg)) || !c.uses.every(u => set.has(u.regId))) { if (set.has(c.fromReg)) bad.add(c.fromReg); c.uses.forEach(u => bad.add(u.regId)); pays.filter(p => p.creditId === c.id).forEach(p => bad.add(p.regId)); }
+    const before = set.size; bad.forEach(id => set.delete(id)); if (bad.size) why.set('dính chốt quỹ / bảo lưu với đăng ký khác', (why.get('dính chốt quỹ / bảo lưu với đăng ký khác') || 0) + (before - set.size));
+    if (set.size === before) break;
+  }
+  regs = S.regs.filter(r => set.has(r.id)); pays = S.pays.filter(p => set.has(p.regId)); const pIds = new Set(pays.map(p => p.id));
+  closings = (S.closings || []).filter(c => c.payIds.length && c.payIds.every(id => pIds.has(id)));
+  credits = (S.credits || []).filter(c => set.has(c.fromReg) && c.status !== 'open' && c.uses.every(u => set.has(u.regId)));
+  return { year, regs, pays, closings, credits, why: [...why] };
+}
+async function archRead(year){
+  let o = null; if (FS.ready()) { try { const d = await FS.dir.getDirectoryHandle('luu_tru'); const t = await FS.readText(d, `luu_tru_${year}.json`); if (t) o = JSON.parse(t); } catch(e){} }
+  if (!o) o = await IDB.get('arch:' + year);
+  return o || { kind: 'luu_tru', year, regs: [], pays: [], closings: [], credits: [] };
+}
+async function archWrite(year, o){
+  await IDB.put('arch:' + year, o);
+  if (!FS.ready()) throw new Error('chưa liên kết thư mục dữ liệu');
+  const d = await FS.sub('luu_tru'), txt = JSON.stringify(o); await FS.writeText(d, `luu_tru_${year}.json`, txt);
+  const back = await FS.readText(d, `luu_tru_${year}.json`); if (back !== txt) throw new Error('đọc lại file lưu trữ không khớp');
+  if (CLOUD.ready()) { try { const cd = await FS.subOf(CLOUD.dir, 'luu_tru'); await FS.writeText(cd, `luu_tru_${year}.json`, txt); } catch(e){} }
+}
+window.archDlg = () => {
+  const years = [...new Set(S.regs.map(r => (r.examDate || '').slice(0, 4)).filter(y => y && y < todayISO().slice(0, 4)))].sort();
+  const plans = years.map(archPlan), idx = S.archIdx || {};
+  dialog(`<h2>Lưu trữ theo năm</h2><p class="small">Đăng ký đã thi, đủ tiền, không còn bảo lưu, đợt cũ hơn 12 tháng → chuyển sang file <span class="mono">luu_tru\\luu_tru_NĂM.json</span> (kèm khoản thu, chốt quỹ, phiếu bảo lưu liên quan). Tool nhẹ hơn; tra CCCD ở Quầy vẫn thấy, khôi phục lại được.</p>
+    <div class="tw"><table><tr><th>Năm</th><th class="num">Chuyển được</th><th>Giữ lại vì</th><th></th></tr>${plans.map(p => `<tr><td class="mono"><b>${p.year}</b></td><td class="num">${p.regs.length} ĐK · ${p.pays.length} khoản thu</td><td class="small">${p.why.map(([k, n]) => `${n} ${esc(k)}`).join('; ') || '—'}</td><td>${p.regs.length ? `<button type="button" class="b s p" onclick="dcDo(()=>archGo('${p.year}'))">Lưu trữ</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Chưa có năm nào đủ điều kiện (cần đợt cũ hơn 12 tháng).</td></tr>'}</table></div>
+    ${Object.keys(idx).length ? `<h3>Đã lưu trữ</h3><div class="tw"><table><tr><th>Năm</th><th class="num">Đăng ký</th><th class="num">Tiền</th><th>Lúc</th><th></th></tr>${Object.entries(idx).sort().map(([y, x]) => `<tr><td class="mono"><b>${y}</b></td><td class="num">${x.regs}</td><td class="num">${money(x.sum)}</td><td class="small">${new Date(x.at).toLocaleString('vi-VN')} · ${esc(x.by || '')}</td><td><button type="button" class="b s" onclick="dcDo(()=>archView('${y}'))">Xem</button><button type="button" class="b s" onclick="dcDo(()=>archRestore('${y}'))">Khôi phục</button></td></tr>`).join('')}</table></div>` : ''}`, () => {}, 'Đóng');
+  const ok = $('#dlgOk'); if (ok) ok.previousElementSibling.remove();
+};
+window.archGo = year => requireAdmin('Lưu trữ năm ' + year, async () => {
+  const p = archPlan(year); if (!p.regs.length) return toast('Không có gì để lưu trữ');
+  try {
+    const o = await archRead(year), have = new Set(o.regs.map(r => r.id));
+    const add = (k, L) => { const ids = new Set(o[k].map(x => x.id)); for (const x of L) if (!ids.has(x.id)) o[k].push(JSON.parse(JSON.stringify(x))); };
+    add('regs', p.regs); add('pays', p.pays); add('closings', p.closings); add('credits', p.credits); o.at = nowISO(); o.by = curUser() || ''; o.machine = machineName(); delete o.restoredAt;
+    await archWrite(year, o);
+    const rs = new Set(p.regs.map(x => x.id)), ps = new Set(p.pays.map(x => x.id)), cs = new Set(p.closings.map(x => x.id)), crs = new Set(p.credits.map(x => x.id));
+    S.regs = S.regs.filter(r => !rs.has(r.id)); S.pays = S.pays.filter(x => !ps.has(x.id)); S.closings = (S.closings || []).filter(x => !cs.has(x.id)); S.credits = (S.credits || []).filter(x => !crs.has(x.id));
+    S.archIdx = S.archIdx || {}; const ids = {}; for (const r of o.regs) ids[r.cccd] = (ids[r.cccd] || 0) + 1;
+    S.archIdx[year] = { regs: o.regs.length, pays: o.pays.length, sum: o.pays.reduce((a, x) => a + x.amount, 0), at: o.at, by: o.by, ids };
+    logA('Lưu trữ năm ' + year, '', '', `${p.regs.length} đăng ký, ${p.pays.length} khoản thu → luu_tru_${year}.json`); save(); renderAll();
+    blockMsg('Đã lưu trữ năm ' + year, `<p>Đã chuyển ${p.regs.length} đăng ký, ${p.pays.length} khoản thu sang <span class="mono">luu_tru\\luu_tru_${year}.json</span> (đã đọc lại kiểm tra).</p>`);
+  } catch(e){ blockMsg('Chưa lưu trữ được', `<p>${esc(e.message)}</p><p class="small">Dữ liệu chưa bị đụng tới.</p>`); }
+});
+window.archView = async year => { const o = await archRead(year);
+  dialog(`<h2>Lưu trữ năm ${year}</h2><div class="tw" style="max-height:60vh"><table><tr><th>Họ tên</th><th>CCCD</th><th>Nội dung</th><th>Đợt</th><th class="num">Phải thu</th><th class="num">Đã thu</th><th>KQ</th></tr>${o.regs.slice().sort((a, b) => (a.examDate || '').localeCompare(b.examDate || '') || C.viNameCmp(a.name, b.name)).map(r => { const paid = o.pays.filter(p => p.regId === r.id).reduce((a, p) => a + p.amount, 0), due = Object.values(r.items).reduce((a, b) => a + b, 0) - (r.adjust || 0); return `<tr><td>${esc(r.name)}</td><td class="mono">${esc(mask(r.cccd))}</td><td>${esc(r.kind === 'moi' ? 'Nạp mới' : partsLbl(r))}</td><td class="mono">${fd(r.examDate)}</td><td class="num">${money(due)}</td><td class="num">${money(paid)}</td><td>${r.cancelled ? 'Huỷ' : esc(examOutcome(r).l)}</td></tr>`; }).join('')}</table></div>`, () => {}, 'Đóng');
+  const ok = $('#dlgOk'); if (ok) ok.previousElementSibling.remove(); $('#dlg').classList.add('wide'); $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'), { once: true }); };
+window.archRestore = year => requireAdmin('Khôi phục lưu trữ năm ' + year, async () => {
+  const o = await archRead(year); if (!o.regs.length) return toast('File lưu trữ trống');
+  const back = (k, L) => { S[k] = S[k] || []; const ids = new Set(S[k].map(x => x.id)); for (const x of L) if (!ids.has(x.id)) S[k].push(x); };
+  back('regs', o.regs); back('pays', o.pays); back('closings', o.closings); back('credits', o.credits);
+  if (S.archIdx) delete S.archIdx[year]; logA('Khôi phục lưu trữ năm ' + year, '', '', `${o.regs.length} đăng ký`); save(); await FS.writeState();
+  if (!FS.err) { try { await archWrite(year, { kind: 'luu_tru', year, regs: [], pays: [], closings: [], credits: [], restoredAt: nowISO() }); } catch(e){} }
+  renderAll(); toast(`Đã khôi phục ${o.regs.length} đăng ký năm ${year}`);
+});
+const archOf = id => Object.entries(S.archIdx || {}).filter(([, x]) => x.ids && x.ids[id]).map(([y, x]) => ({ year: y, n: x.ids[id] }));
+{ const sec = $('#t-mem'); if (sec) sec.insertAdjacentHTML('beforeend', '<div class="panel"><h2>Lưu trữ theo năm</h2><p class="small muted">Chuyển đăng ký đã xong xuôi của năm cũ (đợt cũ hơn 12 tháng) ra file riêng cho tool nhẹ. Tra cứu vẫn thấy, khôi phục được.</p><button class="b" onclick="archDlg()">Lưu trữ theo năm…</button></div>'); }
+
+/* ---------------- HOÀN TÁC (Ctrl+Z, 20 bước) ---------------- */
+/* Mỗi lần lưu giữ lại bản trước đó. Khi vừa gộp dữ liệu từ máy khác thì xoá các bước cũ (hoàn tác lúc đó sẽ xoá nhầm thay đổi của máy kia) */
+{ const o = save; save = function(){
+  if (!UNDO.busy) { try { const now = JSON.stringify(S);
+    if (UNDO.last && now !== UNDO.last) { const lg = (S.log || []).filter(l => Date.parse(l.at) >= UNDO.lastAt - 1000).pop();
+      UNDO.stack.push({ json: UNDO.last, label: lg ? lg.action + (lg.name ? ' · ' + lg.name : '') + (lg.detail ? ' · ' + String(lg.detail).slice(0, 80) : '') : 'Thay đổi dữ liệu', at: Date.now() });
+      if (UNDO.stack.length > UNDO.max) UNDO.stack.shift(); }
+    UNDO.last = now; UNDO.lastAt = Date.now(); } catch(e){} }
+  return o.apply(this, arguments); }; }
+window.undoLast = () => {
+  const u = UNDO.stack[UNDO.stack.length - 1]; if (!u) return toast('Không còn thao tác nào để hoàn tác');
+  dialog(`<h2>Hoàn tác?</h2><p>Trả dữ liệu về <b>trước</b> thao tác:</p><div class="alert small"><b>${esc(u.label)}</b><br>lúc ${new Date(u.at).toLocaleTimeString('vi-VN')}</div><p class="small muted">Còn ${UNDO.stack.length - 1} bước nữa có thể hoàn tác. Thay đổi của máy khác không bị ảnh hưởng.</p>`, () => {
+    UNDO.stack.pop(); UNDO.busy = true; try { adoptState(JSON.parse(u.json)); UNDO.last = u.json; logA('Hoàn tác', '', '', u.label); save(); UNDO.last = JSON.stringify(S); UNDO.lastAt = Date.now(); } finally { UNDO.busy = false; }
+    rebuild(); if (curId) showPerson(curId); toast('Đã hoàn tác: ' + u.label);
+  }, 'Hoàn tác');
+};
+
+/* ---------------- TÌM NHANH Ctrl+K ---------------- */
+const PAL_ACT = [['Lưu ngay', () => FS.writeState()], ['Kiểm tra cuối ngày', () => eodDlg()], ['Hoàn tác thao tác vừa rồi (Ctrl+Z)', () => undoLast()], ['Dữ liệu & an toàn', () => dataCenter()], ['Tải gói cứu hộ', () => rescueDownload()], ['Bảng quy tắc / bảng giá', () => { switchTab('data'); setTimeout(() => $('#rulesBox').scrollIntoView({ block: 'start' }), 60); }], ['Đăng ký thi lại ô tô', () => otoRegDlg()], ['Lưu trữ theo năm', () => archDlg()], ['Di chuyển dữ liệu sang ổ khác', () => moveData()]];
+function palOpen(){
+  let ov = $('#palOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'palOv'; ov.innerHTML = '<div class="pal"><input id="palQ" placeholder="Gõ tên, CCCD, SĐT, tên mục hoặc việc cần làm…" autocomplete="off"><div id="palL"></div><div class="small muted" style="padding:6px 10px">↑↓ chọn · Enter mở · Esc đóng</div></div>'; document.body.appendChild(ov);
+    ov.addEventListener('mousedown', e => { if (e.target === ov) palClose(); });
+    $('#palQ').addEventListener('input', palDraw);
+    $('#palQ').addEventListener('keydown', e => { const L = [...document.querySelectorAll('#palL .pi')], i = L.findIndex(x => x.classList.contains('on'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = Math.max(0, Math.min(L.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))); L.forEach((x, k) => x.classList.toggle('on', k === j)); if (L[j]) L[j].scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter') { e.preventDefault(); const x = L[i >= 0 ? i : 0]; if (x) x.click(); } else if (e.key === 'Escape') palClose(); });
+    $('#palL').addEventListener('click', e => { const x = e.target.closest('.pi'); if (!x) return; const it = PAL_ITEMS[+x.dataset.i]; palClose(); if (it) it.go(); }); }
+  ov.hidden = false; $('#palQ').value = ''; palDraw(); setTimeout(() => $('#palQ').focus(), 10);
+}
+const palClose = () => { const ov = $('#palOv'); if (ov) ov.hidden = true; };
+let PAL_ITEMS = [];
+function palDraw(){
+  const q = fold($('#palQ').value.trim()), dg = $('#palQ').value.replace(/\D/g, ''), out = [];
+  const tabs = [...document.querySelectorAll('#nav button[data-t]')].map(b => ({ t: 'Mục', l: [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim(), go: () => switchTab(b.dataset.t) }));
+  for (const x of tabs) if (!q || fold(x.l).includes(q)) out.push(x);
+  for (const [l, go] of PAL_ACT) if (!q || fold(l).includes(q)) out.push({ t: 'Việc', l, go });
+  const letters = /[a-zđ]/.test(q), byName = letters && q.length >= 2, byNum = !letters && dg.length >= 4;
+  if (byName || byNum) { const seen = new Set(), add = (id, name, sub) => { if (seen.has(id) || out.length > 60) return; seen.add(id); out.push({ t: 'Học viên', l: name, sub, go: () => { switchTab('quay'); $('#q').value = id; showPerson(id); } }); };
+    for (const r of S.regs) if ((byNum && (r.cccd.includes(dg) || String(r.phone || '').replace(/\D/g, '').includes(dg))) || (byName && (fold(r.name).includes(q) || fold(r.phone || '').includes(q)))) add(r.cccd, r.name, `${mask(r.cccd)} · ${r.kind === 'moi' ? 'nạp mới' : partsLbl(r)} · đợt ${fd(r.examDate)}${r.phone ? ' · ' + r.phone : ''}`);
+    for (const m of [H.people, H.oto || new Map()]) for (const p of m.values()) { if (out.length > 60) break; if ((byNum && p.id.includes(dg)) || (byName && q.length >= 3 && fold(p.name).includes(q))) add(p.id, p.name, `${mask(p.id)} · ${typeof p.dob === 'string' && p.dob.includes('-') ? fd(p.dob) : p.dob || ''} · thi lần cuối ${fd(p.attempts[p.attempts.length - 1].date)}`); } }
+  PAL_ITEMS = out.slice(0, 40);
+  $('#palL').innerHTML = PAL_ITEMS.map((x, i) => `<div class="pi${i === 0 ? ' on' : ''}" data-i="${i}"><span class="pill p-cxl">${x.t}</span> <b>${esc(x.l)}</b>${x.sub ? ` <span class="small muted">${esc(x.sub)}</span>` : ''}</div>`).join('') || '<div class="muted" style="padding:10px">Không thấy gì.</div>';
+}
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); palOpen(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return; if ($('#dlg').open || ($('#palOv') && !$('#palOv').hidden)) return; e.preventDefault(); undoLast(); }
+});
+
+/* ---------------- DÒNG THỜI GIAN HỌC VIÊN + "ĐÃ TRƯỢT Ở ĐỢT ĐÃ ĐĂNG KÝ" ---------------- */
+/* Đăng ký thi lại trước đó (đã qua ngày thi) mà kết quả là Trượt / Vắng / Không có tên */
+function prevFailOf(id, beforeExam, kind = 'lai', rank){
+  const L = S.regs.filter(r => r.cccd === id && r.kind === kind && (!rank || r.rank === rank) && !r.cancelled && r.examDate && r.examDate < (beforeExam || '9999') && r.examDate <= todayISO()).sort((a, b) => a.examDate.localeCompare(b.examDate));
+  const r = L.pop(); if (!r) return null; const o = examOutcome(r); if (!['T', 'V', 'none'].includes(o.k)) return null;
+  const p = (kind === 'oto' ? H.oto : H.people) || new Map(), a = p.get(id) && p.get(id).attempts.find(x => x.date === r.examDate);
+  return { r, o, a: a || r.manualKq || null };
+}
+const pfText = pf => { const a = pf.a, part = a ? [['LT', a.lt], ['Hình', a.h]].concat(pf.r.kind === 'oto' ? [['ĐT', a.dt]] : []).filter(x => x[1]).map(([k, v]) => `${k} ${C.RLABEL[v] || v}`).join(', ') : '';
+  return pf.o.k === 'none' ? `không có tên trong kết quả đợt ${fd(pf.r.examDate)} đã đăng ký` : `đã đăng ký thi lại đợt ${fd(pf.r.examDate)} và đã ${pf.o.k === 'V' ? 'VẮNG' : 'THI TRƯỢT'} ở đợt đó${part ? ' (' + part + ')' : ''}`; };
+function prevFailTag(r){ const pf = prevFailOf(r.cccd, r.examDate, r.kind, r.kind === 'oto' ? r.rank : undefined); return pf ? ` <span class="pill p-due" title="${esc('Học viên ' + pfText(pf))}">${pf.o.k === 'V' ? 'Vắng' : pf.o.k === 'none' ? 'Không có tên' : 'Trượt'} đợt ${fd(pf.r.examDate).slice(0, 5)}</span>` : ''; }
+{ const o = window.openRetake; window.openRetake = id => { o(id); const pf = prevFailOf(id); if (pf && $('#dlg').open && /^Đăng ký thi lại/.test($('#dlgForm h2').textContent)) $('#dlgForm h2').insertAdjacentHTML('afterend', `<div class="alert bad"><b>Lưu ý:</b> học viên ${esc(pfText(pf))}. Đăng ký này là lần thi lại tiếp theo.</div>`); }; }
+{ const o = makeRetake; makeRetake = function(id){ const r = o.apply(this, arguments); if (r) { const pf = prevFailOf(id, r.examDate); if (pf) r.prevFail = { examDate: pf.r.examDate, k: pf.o.k, regId: pf.r.id }; } return r; }; }
+function personTimeline(id){
+  const ev = [];
+  for (const m of [H.people, H.oto || new Map()]) { const p = m.get(id); if (p) for (const a of p.attempts) ev.push({ at: a.date + 'T12:00', t: 'Sát hạch' + (a.cls && isOtoCls(a.cls) ? ' ' + a.cls : ''), d: `LT ${C.RLABEL[a.lt] || '–'} · Hình ${C.RLABEL[a.h] || '–'}${a.dt ? ' · ĐT ' + (C.RLABEL[a.dt] || a.dt) : ''} → ${C.RLABEL[a.kq] || (a.lt === 'V' && a.h === 'V' ? 'Vắng' : '?')}`, by: 'Hội đồng' }); }
+  for (const l of S.log || []) if (l.cccd === id) ev.push({ at: l.at, t: l.action, d: l.detail || '', by: l.by });
+  for (const c of S.contacts[id] || []) ev.push({ at: c.at, t: 'Liên hệ', d: c.result + (c.note ? ' · ' + c.note : ''), by: c.by || '' });
+  return ev.sort((a, b) => b.at.localeCompare(a.at));
+}
+{ const o = showPerson; showPerson = function(id){ o.apply(this, arguments);
+  const out = $('#qOut'); if (!out || curId !== id) return;
+  const pf = prevFailOf(id); if (pf && !activeReg(id)) out.insertAdjacentHTML('afterbegin', `<div class="alert bad" style="margin-bottom:8px"><b>Lưu ý:</b> học viên ${esc(pfText(pf))}. Khi đăng ký lại đợt tiếp theo, tool ghi rõ điều này trên đăng ký mới.</div>`);
+  const ar = archOf(id); if (ar.length) out.insertAdjacentHTML('afterbegin', `<div class="alert small" style="margin-bottom:8px">Có ${ar.map(x => `<b>${x.n}</b> đăng ký cũ trong lưu trữ năm ${x.year} <button class="b s" onclick="archView('${x.year}')">Xem</button>`).join(' · ')}</div>`);
+  const tl = personTimeline(id); if (!tl.length) return;
+  out.insertAdjacentHTML('beforeend', `<details class="panel" style="margin-top:10px"><summary><b>Dòng thời gian</b> <span class="small muted">(${tl.length} sự kiện: sát hạch, đăng ký, thu tiền, bảo lưu, liên hệ…)</span></summary><div class="tw" style="max-height:50vh;margin-top:8px"><table><tr><th>Lúc</th><th>Việc</th><th>Chi tiết</th><th>Người làm</th></tr>${tl.map(e => `<tr><td class="mono small">${e.at.length > 16 && !e.at.endsWith('T12:00') ? new Date(e.at).toLocaleString('vi-VN') : fd(e.at.slice(0, 10))}</td><td><b>${esc(e.t)}</b></td><td class="small" style="white-space:normal">${esc(e.d)}</td><td class="small">${esc(e.by || '')}</td></tr>`).join('')}</table></div></details>`);
+}; }
+
+/* ---------------- KIỂM TRA CUỐI NGÀY ---------------- */
+window.eodDlg = () => {
+  const t = todayISO(), pays = S.pays.filter(p => p.date === t), by = {};
+  for (const p of pays) { const k = p.by || '(không ghi)', o = by[k] = by[k] || { TM: 0, CK: 0, BL: 0, n: 0 }; o[p.method || 'TM'] += p.amount; o.n++; }
+  const me = curUser() || '(không ghi)', myTM = (by[me] || { TM: 0 }).TM;
+  const soon = S.regs.filter(r => !r.cancelled && !r.hold && r.examDate && r.examDate >= t && C.daysBetween(t, r.examDate) <= 7 && examOutcome(r).k === 'wait' && regTotals(r).left > 0 && !isRieng(r));
+  const rieng = S.regs.filter(r => !r.cancelled && r.examDate >= t && regTotals(r).left > 0 && isRieng(r)).length;
+  const full = S.dots.filter(d => d.date >= t && capOf(d.date).lim && (capOf(d.date).full || capOf(d.date).near));
+  const cw = S.regs.filter(r => !r.cancelled && examOutcome(r).k === 'wait' && cccdIssues(r.cccd, (H.people.get(r.cccd) || r).dob).length && !(r.cccdChecked || ccChk(r.cccd)));
+  const un = unclosedDays(), dz = dangers().filter(x => x.lv !== 'info');
+  const line = (ok, txt) => `<div class="dc-w ${ok ? 'info' : 'warn'}"><b>${ok ? '✔' : '⚠'} ${txt}</b></div>`;
+  dialog(`<h2>Kiểm tra cuối ngày ${fd(t)}</h2>
+    <h3 style="margin-top:0">Tiền thu hôm nay</h3><div class="tw"><table><tr><th>Người thu</th><th class="num">Số khoản</th><th class="num">Tiền mặt</th><th class="num">Chuyển khoản</th><th class="num">Trừ bảo lưu</th></tr>${Object.entries(by).map(([k, o]) => `<tr><td>${esc(k)}</td><td class="num">${o.n}</td><td class="num"><b>${money(o.TM)}</b></td><td class="num">${money(o.CK)}</td><td class="num muted">${money(o.BL)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Chưa thu khoản nào hôm nay.</td></tr>'}</table></div>
+    <div class="row" style="margin-top:8px;align-items:end"><label class="f">Tiền mặt thực đếm của ${esc(me)}<input id="eodCash" class="mono" inputmode="numeric" placeholder="${money(myTM)}"></label><div id="eodDiff" class="small"></div></div>
+    <h3>Cần xem</h3><div class="dc-warn">
+      ${line(!soon.length, soon.length ? `${soon.length} người thi trong 7 ngày tới còn nợ ${money(soon.reduce((a, r) => a + regTotals(r).left, 0))} đ` : 'Không ai sắp thi còn nợ')}
+      ${rieng ? `<div class="dc-w info small">ℹ ${rieng} người “${FEE_RIENG}” chưa có tiền trong tool — tự thanh toán riêng, không tính nợ.</div>` : ''}
+      ${line(!full.length, full.length ? `Đợt sắp đầy / đã đầy: ${full.map(d => `${fd(d.date)} (${capOf(d.date).n}/${capOf(d.date).lim})`).join(', ')}` : 'Không có đợt nào sắp đầy')}
+      ${line(!cw.length, cw.length ? `${cw.length} học viên đang chờ thi có CCCD nghi sai, chưa đối chiếu` : 'CCCD đã đối chiếu đủ')}
+      ${line(!un.length, un.length ? `${un.length} ca chưa chốt quỹ (${un.slice(0, 3).map(u => fd(u.date) + ' ' + u.cashier).join(', ')}${un.length > 3 ? '…' : ''})` : 'Đã chốt quỹ đủ')}
+      ${line(!dz.length, dz.length ? 'An toàn dữ liệu: ' + dz.map(x => x.title).join('; ') : 'Dữ liệu đã lưu ra ổ đĩa' + (CLOUD.ready() ? ' và Cloud' : ''))}
+    </div>
+    ${soon.length ? `<details style="margin-top:8px"><summary class="small">Danh sách người sắp thi còn nợ</summary><div class="tw" style="max-height:30vh"><table><tr><th>Họ tên</th><th>SĐT</th><th>Đợt</th><th class="num">Còn nợ</th></tr>${soon.map(r => `<tr><td>${esc(r.name)}</td><td class="mono">${esc(r.phone || '')}</td><td class="mono">${fd(r.examDate)}</td><td class="num r-T">${money(regTotals(r).left)}</td></tr>`).join('')}</table></div></details>` : ''}`, () => {
+    const c = $('#eodCash').value.trim(), diff = c ? toNum(c) - myTM : null;
+    S.eod = S.eod || {}; S.eod[t + '|' + me] = { at: nowISO(), by: me, tm: myTM, counted: c ? toNum(c) : null, diff, debtSoon: soon.length, unclosed: un.length };
+    logA('Kiểm tra cuối ngày', '', '', `tiền mặt sổ ${money(myTM)}${c ? `, thực đếm ${money(toNum(c))}, chênh ${money(diff)}` : ''} · nợ sắp thi ${soon.length} · chưa chốt ${un.length}`); save(); toast('Đã ghi nhận kiểm tra cuối ngày');
+  }, 'Ghi nhận đã kiểm');
+  $('#dlg').classList.add('wide'); $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'), { once: true });
+  $('#eodCash').oninput = () => { const v = $('#eodCash').value.trim(); if (!v) return $('#eodDiff').innerHTML = ''; const d = toNum(v) - myTM; $('#eodDiff').innerHTML = d === 0 ? '<b class="r-D">Khớp sổ</b>' : `<b class="r-T">${d > 0 ? 'Thừa' : 'Thiếu'} ${money(Math.abs(d))} đ</b> so với sổ`; };
+};
+{ const h = $('#homeTodo'); if (h && h.previousElementSibling) h.previousElementSibling.insertAdjacentHTML('beforeend', ' <button class="b s p" style="float:right" onclick="eodDlg()">Kiểm tra cuối ngày</button>'); }
+
+/* ---------------- Vẽ lại bảng quy tắc khi mở tab Dữ liệu ---------------- */
+{ const o = renderAll; renderAll = function(){ const r = o.apply(this, arguments); try { if ((document.querySelector('section.tab.on') || {}).id === 't-data') renderRules(); } catch(e){ console.warn(e); } return r; }; }
+{ const o = switchTab; switchTab = function(t){ o(t); if (t === 'data') renderRules(); }; }
+PAGE_HELP.data = (PAGE_HELP.data || []).concat(['Bảng quy tắc: giá theo ngày hiệu lực (thêm dòng mới khi giá đổi, có xem trước ai bị ảnh hưởng). Các mốc 25/07/2026, 02/07/2026, thi tuần tự, bảo lưu, “A HOÀI” là quy tắc cố định, không chỉnh trong tool.']);
+
+/* =====================================================================
+   THI LẠI Ô TÔ (hạng B, C1…) — dùng chung người, tiền, sổ thu, chốt quỹ, sao lưu với mô tô A1.
+   Nội dung thi theo quy định hiện hành: Lý thuyết (L), Sa hình (H), Đường trường (ĐT) — không còn mô phỏng.
+   Mỗi hạng có thẻ quy tắc riêng (nội dung thi, bảng giá theo ngày hiệu lực, thời hạn bảo lưu) — chỉnh trong tool, không cần sửa code.
+   Đăng ký ô tô là kind 'oto' → không lẫn vào danh sách, số lượng, DS gửi Hội đồng của mô tô A1.
+   ===================================================================== */
+const OTO_PARTS = ['LT', 'H', 'DT'], OTO_PL = { LT: 'L', H: 'H', DT: 'ĐT' }, OTO_PN = { LT: 'Lý thuyết', H: 'Sa hình', DT: 'Đường trường' };
+function isOtoCls(c){ c = String(c || '').trim().toUpperCase(); return !!c && !/^A/.test(c); }
+function otoPartsLbl(parts){ return 'SH lại ' + OTO_PARTS.filter(p => (parts || []).includes(p)).map(p => OTO_PL[p]).join('+'); }
+ITEM.DT = 'Lệ phí Đường trường';
+const defRank = code => ({ code, name: 'Ô tô hạng ' + code, parts: OTO_PARTS.slice(), reserveMonths: 12, priceHist: [{ from: '2000-01-01', LT: 0, H: 0, DT: 0, DUYET: 0, note: 'Chưa nhập giá' }] });
+const otoRanks = () => (S.ranks && Object.keys(S.ranks).length) ? S.ranks : { B: defRank('B') };
+function rankPrices(code, d){ const rk = otoRanks()[code] || defRank(code), rows = (rk.priceHist || []).slice().sort((a, b) => a.from.localeCompare(b.from)); let p = rows[0] || {}; for (const r of rows) if (r.from <= (d || todayISO())) p = r; return { LT: +p.LT || 0, H: +p.H || 0, DT: +p.DT || 0, DUYET: +p.DUYET || 0 }; }
+const otoDots = rank => (S.otoDots || []).filter(d => !rank || d.rank === rank).sort((a, b) => a.date.localeCompare(b.date));
+function otoCap(rank, date){ const d = (S.otoDots || []).find(x => x.rank === rank && x.date === date), lim = d && +d.limit > 0 ? +d.limit : 0, n = S.regs.filter(r => r.kind === 'oto' && !r.cancelled && r.rank === rank && r.examDate === date).length; return { lim, n, full: !!lim && n >= lim }; }
+const clsMatch = (cls, rank) => { const c = String(cls || '').trim().toUpperCase(); return c === rank || c.replace(/\s+/g, '') === rank; };
+function otoAttempt(r){ const p = (H.oto || new Map()).get(r.cccd); return p && p.attempts.find(a => a.date === r.examDate && (!a.cls || clsMatch(a.cls, r.rank))); }
+function otoOutcome(r){
+  const a = otoAttempt(r) || r.manualKq;
+  if (a) { const k = a.kq || ([a.lt, a.h, a.dt].filter(Boolean).every(v => v === 'V') ? 'V' : ''); return { k, l: (C.RLABEL[k] || '') + (r.manualKq && !otoAttempt(r) ? ' (ghi tay)' : '') }; }
+  if (!r.examDate) return { k: 'wait', l: '' };
+  if (H.otoMaxDate && r.examDate <= H.otoMaxDate) return { k: 'none', l: 'Không có tên' };
+  return { k: 'wait', l: r.examDate < todayISO() ? 'Chờ nạp KQ / ghi KQ' : 'Chưa thi' };
+}
+const activeOto = (id, exceptId) => S.regs.find(r => r.kind === 'oto' && r.cccd === id && !r.cancelled && r.id !== exceptId && otoOutcome(r).k === 'wait');
+/* Phần phải thi: phần chưa đạt, hoặc đạt nhưng hết hạn bảo lưu trước ngày thi */
+function otoNeed(id, rank, examDate){
+  const rk = otoRanks()[rank] || defRank(rank), at = [];
+  const p = (H.oto || new Map()).get(id); if (p) for (const a of p.attempts) if (!a.cls || clsMatch(a.cls, rank)) at.push(a);
+  for (const r of S.regs) if (r.kind === 'oto' && r.cccd === id && r.rank === rank && r.manualKq && !otoAttempt(r)) at.push(Object.assign({ date: r.examDate }, r.manualKq));
+  at.sort((a, b) => a.date.localeCompare(b.date));
+  const KEY = { LT: 'lt', H: 'h', DT: 'dt' }, lastPass = {}, info = [];
+  for (const a of at) for (const k of rk.parts) if (a[KEY[k]] === 'D') lastPass[k] = a.date;
+  if (at.some(a => a.kq === 'D')) return { dat: true, at, lastPass, need: [], info: ['Đã ĐẠT kỳ ' + fd(at.filter(a => a.kq === 'D').pop().date)] };
+  const need = rk.parts.filter(k => { const lp = lastPass[k]; if (!lp) { info.push(`${OTO_PN[k]}: chưa đạt → phải thi`); return true; } const exp = C.addMonths(lp, rk.reserveMonths || 12);
+    if (examDate && exp < examDate) { info.push(`${OTO_PN[k]}: đạt ${fd(lp)}, hết hạn bảo lưu ${fd(exp)} → phải thi lại`); return true; } info.push(`${OTO_PN[k]}: đạt ${fd(lp)}, bảo lưu đến ${fd(exp)}`); return false; });
+  return { dat: false, at, lastPass, need, info, last: at[at.length - 1] || null };
+}
+function otoFee(rank, parts, regDate){ const pr = rankPrices(rank, regDate), items = {}; for (const k of parts) items[k] = pr[k]; if (pr.DUYET) items.DUYET = pr.DUYET; return { items, total: Object.values(items).reduce((a, b) => a + b, 0), zero: parts.some(k => !pr[k]) }; }
+
+/* ---------------- Đăng ký thi lại ô tô ---------------- */
+window.otoRegDlg = (id0) => {
+  const R = otoRanks(), codes = Object.keys(R);
+  if (!otoDots().some(d => d.date >= todayISO())) return blockMsg('Chưa có đợt thi ô tô', '<p>Thêm đợt thi ô tô trước (nút <b>Đợt thi ô tô</b> ở tab Thi lại ô tô).</p><div class="row"><button type="button" class="b p" onclick="dcDo(otoDotDlg)">Thêm đợt thi ô tô</button></div>');
+  dialog(`<h2>Đăng ký thi lại ô tô</h2>
+    <div class="row"><label class="f">Số CCCD<input id="oCccd" class="mono" inputmode="numeric" value="${esc(id0 || '')}"></label><label class="f" style="flex:1;min-width:200px">Họ và tên<input id="oName"></label><label class="f">Ngày sinh<input id="oDob" placeholder="dd/mm/yyyy" style="width:120px"></label></div>
+    <div class="row" style="margin-top:8px"><label class="f">Hạng<select id="oRank">${codes.map(c => `<option value="${c}">${esc(R[c].name || c)}</option>`).join('')}</select></label><label class="f">Đợt thi<select id="oDot"></select></label><label class="f">Ngày ĐK<input type="date" id="oReg" value="${todayISO()}"></label><label class="f">SĐT<input id="oPhone" inputmode="tel"></label></div>
+    <div id="oInfo" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:6px" id="oParts">${OTO_PARTS.map(k => `<label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="oP" value="${k}"> ${OTO_PN[k]} (${OTO_PL[k]})</label>`).join('')}</div>
+    <div id="oFee" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:8px"><label class="f">Thu ngay<input id="oPaid" class="mono" inputmode="numeric" placeholder="0 = nộp sau"></label>${methodHtml('o')}<label class="f" style="flex:1">Ghi chú<input id="oNote"></label></div>`, () => {
+    const id = C.normCCCD($('#oCccd').value).id, rank = $('#oRank').value, ex = $('#oDot').value, parts = [...document.querySelectorAll('.oP:checked')].map(x => x.value);
+    if (!C.normCCCD($('#oCccd').value).ok) return blockMsg('CCCD chưa đúng', '<p>Nhập đủ 12 số CCCD.</p>');
+    if (!C.norm($('#oName').value)) return blockMsg('Thiếu họ tên', '<p>Nhập họ tên học viên.</p>');
+    if (!ex) return blockMsg('Chưa chọn đợt', '<p>Chọn đợt thi ô tô.</p>');
+    if (!parts.length) return blockMsg('Chưa chọn nội dung thi lại', '<p>Tick ít nhất một phần: Lý thuyết / Sa hình / Đường trường.</p>');
+    const cur = activeOto(id); if (cur) return blockMsg('Đã có đăng ký ô tô chưa thi', `<p>${esc(cur.name)} đang đăng ký ${esc(partsLbl(cur))} đợt ${fd(cur.examDate)}.</p>`);
+    if (otoCap(rank, ex).full) return blockMsg('Đợt đã đủ số lượng', `<p>Đợt ${fd(ex)} hạng ${rank} đã đủ ${otoCap(rank, ex).lim} người.</p>`);
+    const paid0 = toNum($('#oPaid').value), mt = paid0 ? readMethod('o') : { method: 'TM' }; if (!mt) return;
+    const nd = otoNeed(id, rank, ex), f = otoFee(rank, parts, $('#oReg').value), pf = prevFailOf(id, ex, 'oto', rank);
+    const r = { id: uid(), kind: 'oto', rank, cccd: id, name: C.norm($('#oName').value).toUpperCase(), dob: C.parseDate($('#oDob').value) || C.norm($('#oDob').value), phone: C.norm($('#oPhone').value), regDate: $('#oReg').value, examDate: ex, parts, items: f.items, note: C.norm($('#oNote').value), createdAt: nowISO(), by: curUser() || '', calc: { need: nd.need, manual: parts.join() !== nd.need.join() } };
+    if (pf) r.prevFail = { examDate: pf.r.examDate, k: pf.o.k, regId: pf.r.id };
+    S.regs.push(r);
+    if (paid0) addPay({ regId: r.id, cccd: id, date: todayISO(), amount: paid0, by: getBy(), note: 'Thu khi đăng ký ô tô', method: mt.method, txn: mt.txn });
+    logA('Đăng ký thi lại ô tô', id, r.name, `${partsLbl(r)} · đợt ${fd(ex)} · phải thu ${money(f.total)}${r.calc.manual ? ' · chọn tay nội dung (tool tính: ' + (otoPartsLbl(nd.need) || 'không') + ')' : ''}${pf ? ' · ' + pfText(pf) : ''}${paid0 ? ' · thu ngay ' + money(paid0) : ''}`);
+    save(); renderAll(); if ((document.querySelector('section.tab.on') || {}).id === 't-oto') renderOto(); toast('Đã đăng ký thi lại ô tô');
+  }, 'Lưu đăng ký');
+  $('#dlg').classList.add('wide'); $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'), { once: true });
+  const fillDots = () => { const rk = $('#oRank').value, L = otoDots(rk).filter(d => d.date >= todayISO()); $('#oDot').innerHTML = L.map(d => { const c = otoCap(rk, d.date); return `<option value="${d.date}"${c.full ? ' disabled' : ''}>${fd(d.date)}${d.name ? ' · ' + esc(d.name) : ''}${c.lim ? ` (${c.n}/${c.lim})` : ''}${c.full ? ' ĐỦ' : ''}</option>`; }).join('') || '<option value="">(chưa có đợt cho hạng này)</option>'; const f = L.find(d => !otoCap(rk, d.date).full); if (f) $('#oDot').value = f.date; };
+  let touched = false;
+  const prefill = () => { const id = C.normCCCD($('#oCccd').value).id; if (id.length < 9) return;
+    const p = (H.oto || new Map()).get(id) || H.people.get(id), r0 = S.regs.filter(r => r.cccd === id).pop();
+    if (p || r0) { if (!$('#oName').value) $('#oName').value = (p || r0).name || ''; if (!$('#oDob').value) { const d = (p || r0).dob; $('#oDob').value = typeof d === 'string' && d.includes('-') ? fd(d) : d || ''; } if (!$('#oPhone').value && r0) $('#oPhone').value = r0.phone || ''; }
+    const op = (H.oto || new Map()).get(id); if (op) { const cls = op.attempts.map(a => String(a.cls || '').toUpperCase()).filter(c => R[c]).pop(); if (cls && !touched) { $('#oRank').value = cls; fillDots(); } } upd(true); };
+  const upd = (resetParts) => { const id = C.normCCCD($('#oCccd').value).id, rk = $('#oRank').value, ex = $('#oDot').value, nd = otoNeed(id, rk, ex), card = R[rk] || defRank(rk), pf = id.length >= 9 ? prevFailOf(id, ex || '9999', 'oto', rk) : null;
+    document.querySelectorAll('.oP').forEach(x => { x.closest('label').hidden = !card.parts.includes(x.value); if (resetParts) x.checked = card.parts.includes(x.value) && (nd.at.length ? nd.need.includes(x.value) : false); });
+    $('#oInfo').innerHTML = (pf ? `<div class="alert bad"><b>Lưu ý:</b> học viên ${esc(pfText(pf))}.</div>` : '') + (activeOto(id) ? `<div class="alert bad">Đang có đăng ký ô tô chưa thi: ${esc(partsLbl(activeOto(id)))} đợt ${fd(activeOto(id).examDate)}.</div>` : '') +
+      (nd.dat ? `<div class="alert ok">${esc(nd.info.join('; '))} — không cần thi lại.</div>` : nd.at.length ? `<div class="alert small"><b>Theo kết quả đã nạp (${nd.at.length} lần thi, lần cuối ${fd(nd.last.date)}):</b><br>${nd.info.map(esc).join('<br>')}<br>→ tool đề xuất thi lại: <b>${otoPartsLbl(nd.need) || 'không'}</b></div>` : '<div class="alert small">Chưa có kết quả ô tô của người này trong tool → <b>tick tay</b> phần phải thi lại theo hồ sơ.</div>');
+    const parts = [...document.querySelectorAll('.oP:checked')].map(x => x.value), f = otoFee(rk, parts, $('#oReg').value);
+    $('#oFee').innerHTML = `<div class="fee">${money(f.total)} đ</div><div class="small muted">${Object.entries(f.items).map(([k, v]) => (ITEM[k] || k) + ' ' + money(v)).join(' + ') || '—'}</div>${f.zero ? `<div class="alert bad small">Hạng ${esc(rk)} chưa nhập giá cho phần đã chọn — vào <b>Quy tắc hạng ô tô</b> để nhập bảng giá.</div>` : ''}`; };
+  $('#oRank').onchange = () => { touched = true; fillDots(); upd(true); }; $('#oDot').onchange = () => upd(true); $('#oReg').oninput = () => upd(false); $('#oCccd').onchange = prefill; $('#oCccd').onblur = prefill;
+  document.querySelectorAll('.oP').forEach(x => x.onchange = () => upd(false));
+  fillDots(); if (id0) prefill(); else upd(true); setTimeout(() => $(id0 ? '#oName' : '#oCccd').focus(), 50);
+  attachQP($('#oPhone'), 'phone');
+};
+/* Ghi kết quả tay khi chưa có file kết quả ô tô */
+window.otoKqDlg = id => { const r = S.regs.find(x => x.id === id); if (!r) return; const m = r.manualKq || {}, sel = k => `<select id="ok_${k}"><option value="">—</option>${['D', 'T', 'V'].map(v => `<option value="${v}"${m[k] === v ? ' selected' : ''}>${C.RLABEL[v]}</option>`).join('')}</select>`;
+  dialog(`<h2>Ghi kết quả thi · ${esc(r.name)}</h2><p class="small">${esc(partsLbl(r))} · đợt ${fd(r.examDate)}. Dùng khi chưa có file kết quả ô tô; nạp file sau thì kết quả trong file được ưu tiên.</p>
+    <div class="row">${['lt', 'h', 'dt'].map((k, i) => `<label class="f">${OTO_PN[OTO_PARTS[i]]}${sel(k)}</label>`).join('')}<label class="f">Kết quả chung<select id="ok_kq"><option value="">tự tính</option>${['D', 'T', 'V'].map(v => `<option value="${v}"${m.kq === v && m.kqManual ? ' selected' : ''}>${C.RLABEL[v]}</option>`).join('')}</select></label></div>`, () => {
+    const o = { lt: $('#ok_lt').value, h: $('#ok_h').value, dt: $('#ok_dt').value }, KEY = { LT: 'lt', H: 'h', DT: 'dt' }, reg = r.parts.map(k => o[KEY[k]]);
+    if (reg.some(v => !v) && !$('#ok_kq').value) return blockMsg('Thiếu kết quả', '<p>Ghi kết quả cho mọi phần đã đăng ký thi (hoặc chọn kết quả chung).</p>');
+    o.kq = $('#ok_kq').value || (reg.every(v => v === 'V') ? 'V' : reg.every(v => v === 'D') ? 'D' : 'T'); o.kqManual = !!$('#ok_kq').value; o.at = nowISO(); o.by = curUser() || '';
+    r.manualKq = o; logA('Ghi kết quả ô tô (tay)', r.cccd, r.name, `đợt ${fd(r.examDate)}: L ${C.RLABEL[o.lt] || '–'}, H ${C.RLABEL[o.h] || '–'}, ĐT ${C.RLABEL[o.dt] || '–'} → ${C.RLABEL[o.kq]}`); save(); renderOto(); toast('Đã ghi kết quả'); }, 'Lưu kết quả'); };
+
+/* ---------------- Đợt thi ô tô ---------------- */
+window.otoDotDlg = () => { const R = otoRanks(), L = otoDots();
+  dialog(`<h2>Đợt thi ô tô</h2><div class="tw" style="max-height:40vh"><table><tr><th>Hạng</th><th>Ngày thi</th><th>Tên đợt</th><th class="num">Đã ĐK / giới hạn</th><th></th></tr>${L.map(d => { const c = otoCap(d.rank, d.date); return `<tr><td>${esc(d.rank)}</td><td class="mono">${fd(d.date)}</td><td>${esc(d.name || '')}</td><td class="num">${c.n}${c.lim ? ' / ' + c.lim : ''}</td><td>${c.n ? '' : `<button type="button" class="b s" onclick="otoDotDel('${d.id}')">Xoá</button>`}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Chưa có đợt nào.</td></tr>'}</table></div>
+    <h3>Thêm đợt</h3><div class="row"><label class="f">Hạng<select id="odR">${Object.keys(R).map(c => `<option>${c}</option>`).join('')}</select></label><label class="f">Ngày thi<input type="date" id="odD"></label><label class="f">Tên đợt<input id="odN" placeholder="vd: B-K12"></label><label class="f">Giới hạn<input id="odL" class="mono" inputmode="numeric" style="width:90px" placeholder="0 = không"></label></div>`, () => {
+    const rank = $('#odR').value, date = $('#odD').value; if (!date) return toast('Chưa chọn ngày thi');
+    if (otoDots(rank).some(d => d.date === date)) return blockMsg('Trùng đợt', `<p>Đã có đợt ${fd(date)} cho hạng ${esc(rank)}.</p>`);
+    S.otoDots = (S.otoDots || []).concat([{ id: uid(), rank, date, name: C.norm($('#odN').value), limit: toNum($('#odL').value) || 0 }]); logA('Thêm đợt thi ô tô', '', '', `${rank} · ${fd(date)}`); save(); renderOto(); toast('Đã thêm đợt'); }, 'Thêm đợt'); };
+window.otoDotDel = id => { const d = (S.otoDots || []).find(x => x.id === id); if (!d || otoCap(d.rank, d.date).n) return; S.otoDots = S.otoDots.filter(x => x.id !== id); logA('Xoá đợt thi ô tô', '', '', `${d.rank} · ${fd(d.date)}`); save(); $('#dlg').close(); setTimeout(otoDotDlg, 0); };
+
+/* ---------------- Thẻ quy tắc từng hạng ---------------- */
+window.otoRankDlg = (code) => requireAdmin('Sửa quy tắc hạng ô tô', () => {
+  const R = JSON.parse(JSON.stringify(otoRanks())); code = code && R[code] ? code : Object.keys(R)[0];
+  const draw = () => { const rk = R[code], rows = rk.priceHist.slice().sort((a, b) => a.from.localeCompare(b.from));
+    $('#rkBody').innerHTML = `<div class="row"><label class="f">Tên hạng<input id="rkName" value="${esc(rk.name)}"></label><label class="f">Bảo lưu kết quả (tháng)<input id="rkMon" class="mono" inputmode="numeric" style="width:90px" value="${rk.reserveMonths || 12}"></label>
+      <div class="f"><span>Nội dung thi</span><div class="row" style="gap:10px">${OTO_PARTS.map(k => `<label class="small"><input type="checkbox" class="rkP" value="${k}"${rk.parts.includes(k) ? ' checked' : ''}> ${OTO_PN[k]}</label>`).join('')}</div></div></div>
+      <h3>Bảng giá theo ngày hiệu lực (theo ngày đăng ký)</h3><div class="tw"><table><tr><th>Từ ngày</th><th class="num">Lý thuyết</th><th class="num">Sa hình</th><th class="num">Đường trường</th><th class="num">Phí duyệt HS</th><th>Ghi chú</th></tr>${rows.map(r => `<tr><td class="mono">${r.from === '2000-01-01' ? 'Ban đầu' : fd(r.from)}</td><td class="num">${money(r.LT)}</td><td class="num">${money(r.H)}</td><td class="num">${money(r.DT)}</td><td class="num">${money(r.DUYET)}</td><td class="small">${esc(r.note || '')}</td></tr>`).join('')}</table></div>
+      <div class="row" style="margin-top:8px"><label class="f">Từ ngày<input type="date" id="rkF" value="${rows.length === 1 && !rows[0].LT ? '' : todayISO()}" title="Để trống = sửa dòng ban đầu"></label>${['LT', 'H', 'DT', 'DUYET'].map(k => `<label class="f">${k === 'DUYET' ? 'Phí duyệt' : OTO_PN[k]}<input id="rk_${k}" class="mono" inputmode="numeric" style="width:110px" value="${rows[rows.length - 1][k] || ''}"></label>`).join('')}<label class="f">Ghi chú<input id="rkNote"></label><button type="button" class="b" id="rkAdd">Thêm / sửa mức giá</button></div>`;
+    $('#rkAdd').onclick = () => { const from = $('#rkF').value || '2000-01-01', row = { from, note: C.norm($('#rkNote').value), at: nowISO(), by: curUser() || '' }; for (const k of ['LT', 'H', 'DT', 'DUYET']) row[k] = toNum($('#rk_' + k).value); keepForm(); R[code].priceHist = R[code].priceHist.filter(r => r.from !== from).concat([row]); draw(); };
+  };
+  const keepForm = () => { const rk = R[code]; rk.name = C.norm($('#rkName').value) || rk.name; rk.reserveMonths = Math.max(1, toNum($('#rkMon').value) || 12); const ps = [...document.querySelectorAll('.rkP:checked')].map(x => x.value); if (ps.length) rk.parts = ps; };
+  dialog(`<h2>Quy tắc hạng ô tô</h2><div class="row"><label class="f">Hạng<select id="rkSel">${Object.keys(R).map(c => `<option${c === code ? ' selected' : ''}>${c}</option>`).join('')}</select></label><label class="f">Thêm hạng mới<input id="rkNew" placeholder="vd: C1" style="width:90px"></label><button type="button" class="b" id="rkNewB">Thêm hạng</button></div><div id="rkBody" style="margin-top:10px"></div>
+    <p class="small muted">Theo quy định hiện hành ô tô thi Lý thuyết, Sa hình, Đường trường (không còn mô phỏng). Kiểm tra mức lệ phí theo văn bản đang áp dụng trước khi lưu.</p>`, () => {
+    keepForm(); S.ranks = R; logA('Sửa quy tắc hạng ô tô', '', '', Object.values(R).map(r => `${r.code}: ${r.parts.map(p => OTO_PL[p]).join('+')}, giá ${['LT', 'H', 'DT', 'DUYET'].map(k => money(rankPrices.call(null, r.code, todayISO())[k])).join('/')}`).join(' · ')); save(); renderOto(); toast('Đã lưu quy tắc hạng ô tô');
+  }, 'Lưu quy tắc');
+  $('#dlg').classList.add('wide'); $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('wide'), { once: true });
+  $('#rkSel').onchange = () => { keepForm(); code = $('#rkSel').value; draw(); };
+  $('#rkNewB').onclick = () => { const c = C.norm($('#rkNew').value).toUpperCase().replace(/\s+/g, ''); if (!c || /^A/.test(c)) return toast('Mã hạng ô tô không hợp lệ (A… là mô tô)'); if (R[c]) return toast('Đã có hạng ' + c); keepForm(); R[c] = defRank(c); code = c; $('#rkSel').insertAdjacentHTML('beforeend', `<option>${c}</option>`); $('#rkSel').value = c; draw(); };
+  draw();
+});
+
+/* ---------------- Tab Thi lại ô tô ---------------- */
+PAGES.oto = ['Thi lại ô tô', 'Đăng ký thi lại ô tô (Lý thuyết, Sa hình, Đường trường) theo từng hạng — dùng chung sổ thu, chốt quỹ'];
+ICONS.car = '<path d="M5 16h14l-1.5-5a2 2 0 0 0-2-1.5h-7a2 2 0 0 0-2 1.5z"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/>';
+{ const hb = document.querySelector('#nav button[data-t="hoan"]'); if (hb) hb.insertAdjacentHTML('afterend', `<button data-t="oto" data-i="car"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.car}</svg>Thi lại ô tô<span class="n" id="nOto" hidden></span></button>`);
+  const sec = document.getElementById('t-hoan'); if (sec) sec.insertAdjacentHTML('afterend', `<section class="tab" id="t-oto"><div class="kpis" id="otoKpi"></div><div class="panel"><div class="row">
+    <label class="f">Hạng<select id="otoR"></select></label><label class="f">Đợt<select id="otoD"></select></label><label class="f">Tiền<select id="otoM"><option value="">Tất cả</option><option value="due">Còn nợ</option><option value="paid">Đã nộp đủ</option></select></label>
+    <label class="f" style="flex:1;min-width:160px">Tìm<input id="otoQ" placeholder="CCCD / tên / SĐT"></label>
+    <button class="b p" onclick="otoRegDlg()">Đăng ký thi lại ô tô</button><button class="b" onclick="otoDotDlg()">Đợt thi ô tô</button><button class="b" onclick="otoRankDlg()">Quy tắc hạng ô tô</button><button class="b" id="otoExp">Xuất danh sách</button></div></div>
+    <div class="panel"><div class="tw" id="otoTable"></div></div></section>`); }
+{ const o = switchTab; switchTab = function(t){ o(t); if (t === 'oto') renderOto(); }; }
+let otoRows = [];
+function renderOto(){
+  const R = otoRanks(), all = S.regs.filter(r => r.kind === 'oto'), rs = $('#otoR'), ds = $('#otoD'), cr = rs.value, cd = ds.value;
+  rs.innerHTML = '<option value="">Tất cả</option>' + Object.keys(R).map(c => `<option value="${c}">${esc(R[c].name || c)}</option>`).join(''); rs.value = cr;
+  const dl = [...new Set(all.filter(r => !rs.value || r.rank === rs.value).map(r => r.examDate))].sort().reverse(); ds.innerHTML = '<option value="">Tất cả</option>' + dl.map(d => `<option value="${d}">${fd(d)}</option>`).join(''); ds.value = dl.includes(cd) ? cd : '';
+  const q = fold($('#otoQ').value), qd = $('#otoQ').value.replace(/\D/g, ''), m = $('#otoM').value;
+  otoRows = all.filter(r => (!rs.value || r.rank === rs.value) && (!ds.value || r.examDate === ds.value) && (!m || (m === 'due' ? regTotals(r).left > 0 && !r.cancelled : regTotals(r).st === 'paid'))
+    && (!q || (qd.length >= 3 ? r.cccd.includes(qd) || String(r.phone || '').replace(/\D/g, '').includes(qd) : fold(r.name).includes(q)))).sort((a, b) => (b.examDate || '').localeCompare(a.examDate || '') || C.viNameCmp(a.name, b.name));
+  const live = otoRows.filter(r => !r.cancelled), sum = k => live.reduce((a, r) => a + regTotals(r)[k], 0);
+  $('#otoKpi').innerHTML = [['Đăng ký', live.length], ['Phải thu', money(sum('due')) + ' đ'], ['Đã thu', money(sum('paid')) + ' đ'], ['Còn nợ', money(sum('left')) + ' đ', sum('left') ? 'warn' : 'ok'], ['Chờ thi', live.filter(r => otoOutcome(r).k === 'wait').length]].map(([l, v, c]) => `<div class="kpi ${c || ''}"><span>${l}</span><b>${v}</b></div>`).join('');
+  $('#otoTable').innerHTML = otoRows.length ? `<table><tr><th class="num">STT</th><th>Họ tên</th><th>CCCD</th><th>SĐT</th><th>Hạng</th><th>Nội dung</th><th>Đợt</th><th class="num">Phải thu</th><th class="num">Đã thu</th><th class="num">Còn</th><th>Kết quả</th><th></th></tr>${otoRows.map((r, i) => { const t = regTotals(r), o = otoOutcome(r);
+    return `<tr${r.cancelled ? ' class="muted"' : ''}><td class="num">${i + 1}</td><td><a href="#" data-oq="${r.cccd}">${esc(r.name)}</a></td><td class="mono">${esc(mask(r.cccd))}</td><td class="mono">${esc(r.phone || '')}</td><td>${esc(r.rank)}</td><td><b>${esc(otoPartsLbl(r.parts))}</b>${prevFailTag(r)}${r.calc && r.calc.manual ? ' <span class="small muted" title="Nội dung chọn tay, khác đề xuất của tool">(chọn tay)</span>' : ''}</td><td class="mono">${fd(r.examDate)}</td>
+      <td class="num">${money(t.due)}</td><td class="num">${money(t.paid)}</td><td class="num ${t.left ? 'r-T' : ''}">${t.left ? money(t.left) : ''}</td><td>${o.k === 'D' || o.k === 'T' || o.k === 'V' ? `<span class="r-${o.k}">${esc(o.l)}</span>` : `<span class="small muted">${esc(o.l)}</span>`}</td>
+      <td class="act">${r.cancelled ? '' : `${t.left > 0 ? `<button class="b s p" onclick="payDlg('${r.id}')">Thu</button>` : ''}<button class="b s" onclick="otoKqDlg('${r.id}')">Ghi KQ</button><button class="b s" onclick="delReg('${r.id}')">Xoá</button>`}</td></tr>`; }).join('')}</table>` : `<div class="empty">${all.length ? 'Không có ai khớp bộ lọc.' : 'Chưa có đăng ký thi lại ô tô. Bấm “Đợt thi ô tô” để thêm đợt, “Quy tắc hạng ô tô” để nhập giá, rồi “Đăng ký thi lại ô tô”.'}</div>`;
+  const n = all.filter(r => !r.cancelled && otoOutcome(r).k === 'wait').length, nb = $('#nOto'); if (nb) { nb.hidden = !n; nb.textContent = n; }
+}
+['otoR', 'otoD', 'otoM', 'otoQ'].forEach(i => $('#' + i).addEventListener('input', renderOto));
+$('#otoTable').addEventListener('click', e => { const a = e.target.closest('[data-oq]'); if (!a) return; e.preventDefault(); switchTab('quay'); $('#q').value = a.dataset.oq; showPerson(a.dataset.oq); });
+$('#otoExp').onclick = () => { if (!otoRows.length) return toast('Không có dòng nào');
+  exportXlsx(`DS_THI_LAI_OTO_${todayISO()}.xlsx`, [['Thi lai o to', otoRows.filter(r => !r.cancelled).map((r, i) => { const t = regTotals(r), nd = otoNeed(r.cccd, r.rank, r.examDate), o = otoOutcome(r);
+    return { 'STT': i + 1, 'Họ và tên': r.name, 'Ngày sinh': typeof r.dob === 'string' && r.dob.includes('-') ? fd(r.dob) : r.dob || '', 'Số định danh': r.cccd, 'Hạng': r.rank, 'Lần thi trước': nd.last ? fd(nd.last.date) : '', 'Nội dung SH lại': otoPartsLbl(r.parts), 'Lệ phí LT': r.items.LT || '', 'Lệ phí Sa hình': r.items.H || '', 'Lệ phí ĐT': r.items.DT || '', 'Phí duyệt HS': r.items.DUYET || '', 'Phải thu': t.due, 'Đã thu': t.paid, 'Còn nợ': t.left, 'SĐT': r.phone || '', 'Đợt thi': fd(r.examDate), 'Kết quả': o.l, 'Ghi chú': [r.note, r.prevFail ? `${r.prevFail.k === 'V' ? 'Vắng' : 'Trượt'} đợt ${fd(r.prevFail.examDate)}` : ''].filter(Boolean).join(' · ') }; }), { title: 'Danh sách thi lại ô tô', wide: { 'Họ và tên': 28, 'Ghi chú': 30 } }]]); };
+/* Quầy: hiện lịch sử ô tô + nút đăng ký ô tô */
+{ const o = showPerson; showPerson = function(id){ o.apply(this, arguments); const out = $('#qOut'); if (!out || curId !== id) return;
+  const p = (H.oto || new Map()).get(id), regs = S.regs.filter(r => r.kind === 'oto' && r.cccd === id);
+  out.insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:10px"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Ô tô</h3><button class="b s${p || regs.length ? ' p' : ''}" onclick="otoRegDlg('${id}')">Đăng ký thi lại ô tô</button></div>
+    ${p ? `<div class="tw" style="margin-top:6px"><table><tr><th>Ngày</th><th>Hạng</th><th>LT</th><th>Sa hình</th><th>ĐT</th><th>Kết quả</th></tr>${p.attempts.slice().reverse().map(a => `<tr><td class="mono">${fd(a.date)}</td><td>${esc(a.cls)}</td><td>${rcell(a.lt)}</td><td>${rcell(a.h)}</td><td>${rcell(a.dt)}</td><td>${rcell(a.kq)}</td></tr>`).join('')}</table></div>` : ''}
+    ${regs.length ? regs.map(r => { const t = regTotals(r); return `<div class="small" style="margin-top:6px">• ${esc(partsLbl(r))} · đợt ${fd(r.examDate)} · phải thu ${money(t.due)}, đã thu ${money(t.paid)}${t.left ? `, <b class="r-T">còn ${money(t.left)}</b> <button class="b s p" onclick="payDlg('${r.id}')">Thu</button>` : ''} · ${esc(otoOutcome(r).l)}${prevFailTag(r)}</div>`; }).join('') : (p ? '' : '<div class="small muted" style="margin-top:4px">Chưa có kết quả / đăng ký ô tô.</div>')}</div>`);
+}; }
+PAGE_HELP.oto = ['Đăng ký thi lại ô tô theo hạng (B, C1…). Nội dung thi: Lý thuyết, Sa hình, Đường trường.', 'Mỗi hạng có thẻ quy tắc: nội dung thi, bảng giá theo ngày hiệu lực, thời hạn bảo lưu — sửa ở “Quy tắc hạng ô tô”.', 'Nạp file kết quả ô tô ở tab Dữ liệu như mô tô (cột Hạng B/C1…, cột Đường trường): tool tự tách khỏi mô tô và đề xuất phần phải thi lại. Chưa có file thì bấm “Ghi KQ” để ghi tay.', 'Tiền ô tô vào chung sổ thu, chốt quỹ, phiếu thu với mô tô. Học viên đã trượt ở đợt đã đăng ký được ghi rõ khi đăng ký lại.'];
 
 /* ---------------- KHOÁ THAO TÁC NHẠY CẢM ---------------- */
 for (const [k, label, role] of [['delReg','Xoá đăng ký','quanly'], ['delPay','Xoá khoản thu','quanly'], ['refundDlg','Hoàn tiền / giảm phải thu','ketoan'], ['delRut','Xoá bản ghi rút hồ sơ','quanly'], ['purgeTrash','Xoá vĩnh viễn','quanly'], ['restoreTrash','Khôi phục từ thùng rác','ketoan']]) {

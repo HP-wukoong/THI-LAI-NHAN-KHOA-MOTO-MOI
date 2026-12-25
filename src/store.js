@@ -538,7 +538,7 @@ const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) +
 async function subNoCreate(path){ let d = FS.dir; for (const p of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(p); return d; }
 /* Chỉ nhận diện file do tool này tạo — thư mục dùng chung với tool khác thì file của tool khác không bao giờ bị chép / xoá */
 const TOOL_FILES = { '': /^(so_thu\.json|ket_qua_sat_hach\.json|DOC_TRUOC_KHI_XOA\.txt)$/, 'sao_luu': /^(so_thu|truoc_).*\.json$/, 'sao_luu/gio': /^so_thu_.*\.json$/, 'sao_luu/ngay': /^so_thu_.*\.json$/, 'sao_luu/thang': /^so_thu_.*\.json$/,
-  'sao_luu/thu_cong': /^(so_thu|truoc_).*\.json$/, 'sao_luu/truoc_khoi_phuc': /^so_thu_.*\.json$/, 'sao_luu/hong': /^so_thu_hong_.*\.json$/, 'sao_luu/ket_qua': /^ket_qua_.*\.json$/, 'nhat_ky': /^nhat_ky_\d{4}-\d{2}\.json$/, 'dang_mo': /^(_khoa_ghi|M[-A-Z0-9]+)\.json$/ };
+  'sao_luu/thu_cong': /^(so_thu|truoc_).*\.json$/, 'sao_luu/truoc_khoi_phuc': /^so_thu_.*\.json$/, 'sao_luu/hong': /^so_thu_hong_.*\.json$/, 'sao_luu/ket_qua': /^ket_qua_.*\.json$/, 'nhat_ky': /^nhat_ky_\d{4}-\d{2}\.json$/, 'dang_mo': /^(_khoa_ghi|M[-A-Z0-9]+)\.json$/, 'luu_tru': /^luu_tru_\d{4}\.json$/ };
 const isToolFile = (path, name) => !!(TOOL_FILES[path] && TOOL_FILES[path].test(name));
 async function listDir(path){ const out = []; try { const d = path ? await subNoCreate(path) : FS.dir; for await (const [n, h] of d.entries()) if (h.kind === 'file' && isToolFile(path, n)) { const f = await h.getFile(); out.push({ name: n, h, size: f.size, at: f.lastModified }); } } catch(e){ return null; } return out.sort((a, b) => b.at - a.at); }
 let bmCur = null;

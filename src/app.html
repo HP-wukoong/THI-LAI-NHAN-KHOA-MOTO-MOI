@@ -195,6 +195,10 @@ tr.kbs td{background:var(--warn-bg)}
 .dc-warn{display:grid;gap:6px;margin-top:10px} .dc-w{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:var(--bg);display:grid;gap:4px;justify-items:start}
 .dc-w.bad{border-color:var(--bad);background:var(--bad-bg)} .dc-w.warn{border-color:var(--warn);background:var(--warn-bg)} .dc-w.info{border-color:var(--brand)}
 dialog.wide{width:min(1040px,95vw);max-width:95vw}
+#palOv{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9998;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh} #palOv[hidden]{display:none}
+.pal{background:var(--panel);color:var(--ink);width:min(720px,94vw);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--line);padding:14px 16px;font-size:17px;background:transparent;color:var(--ink);outline:none}
+#palL{max-height:52vh;overflow:auto} .pi{padding:8px 14px;cursor:pointer;border-left:3px solid transparent} .pi.on,.pi:hover{background:var(--bg);border-left-color:var(--brand)}
 #mvOv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:grid;place-items:center} #mvOv[hidden]{display:none}
 .mv-box{background:var(--card,#fff);color:var(--ink);padding:20px 24px;border-radius:12px;min-width:420px;max-width:90vw}
 .mv-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0} .mv-bar i{display:block;height:100%;background:var(--ok)}
@@ -674,7 +678,9 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
     </div>
   </div>
   <div class="panel">
-    <h2>3. Quy tắc tính phí và bảo lưu</h2>
+    <h2>3. Bảng quy tắc</h2>
+    <div id="rulesBox"></div>
+    <div hidden>
     <div class="row">
       <input id="cHP" type="hidden">
       <label class="f">Lệ phí LT<input id="cLT" class="mono" inputmode="numeric"></label>
@@ -697,6 +703,7 @@ td.act{white-space:nowrap} td.act .b{margin-right:3px}
     </div>
     <p class="small muted" style="margin-top:10px">Cách tính: thi lại phần nào thì thu lệ phí phần đó. Mốc 25/07/2026: thi gần nhất <b>trong ngày 25/07/2026 hoặc trước đó</b> → thu thêm phí cấp GPLX 115.000; <b>sau 25/07/2026</b> → hình thức mới: chỉ thu phần rớt, thi tuần tự (trượt hoặc vắng LT thì chưa được thi Hình, chỉ thu lại LT, lệ phí Hình đã nộp được giữ). Các mốc chỉnh ở ô bên trên. Mọi lượt thi lại đều cộng phí duyệt hồ sơ. Bảo lưu tính riêng cho LT và Hình, kể từ ngày <b>Đạt</b> phần đó; dòng “X” không gia hạn. Phần đã hết hạn tính đến ngày sát hạch dự kiến phải thi lại. Thay đổi ở đây chỉ áp dụng cho lượt đăng ký <b>mới</b>; số tiền của lượt đã đăng ký được giữ nguyên.</p>
     <div class="alert" style="margin-top:8px">Mốc 25/07/2026, cách xử lý người vắng thi và thời hạn bảo lưu là quy tắc trung tâm đang áp dụng. Hãy đối chiếu quy định hiện hành trước khi thu tiền hoặc trả hồ sơ.</div>
+    </div>
   </div>
   <div class="panel"><h2>Tài khoản nhận tiền · mã QR · giấy hẹn</h2><div id="bankPanel"></div></div>
   <div class="panel"><h2>Lưu trữ, sao lưu và khôi phục</h2>
@@ -874,9 +881,12 @@ const IDB = { db: null,
 
 /* ---------------- HISTORY ---------------- */
 function rebuild(){
-  const idx = C.buildIndex([H.attempts]);
+  /* Kết quả ô tô (cột Hạng không bắt đầu bằng A) tách riêng, không trộn vào sát hạch mô tô */
+  const a1 = H.attempts.filter(a => !isOtoCls(a.cls)), oto = H.attempts.filter(a => isOtoCls(a.cls));
+  const idx = C.buildIndex([a1]);
   H.people = idx.people; H.dup = idx.dup; H.nameIssues = idx.issues;
-  H.maxDate = H.attempts.reduce((m, a) => a.date > m ? a.date : m, '');
+  H.maxDate = a1.reduce((m, a) => a.date > m ? a.date : m, '');
+  H.oto = C.buildIndex([oto]).people; H.otoMaxDate = oto.reduce((m, a) => a.date > m ? a.date : m, '');
   H.ev = new Map();
   for (const p of H.people.values()) H.ev.set(p.id, C.evaluate(p, S.cfg));
   renderAll();
@@ -929,10 +939,10 @@ function regTotals(r){
   return { paid, due, left: Math.max(0, due - paid), st };
 }
 const PST = { paid: 'Đã nộp đủ', part: 'Nộp một phần', due: 'Chưa nộp', cxl: 'Đã hủy' };
-const partsLbl = r => { const p = r.parts.join('+'); return r.kind==='lai' && r.parts.includes('H') && r.parts.includes('LT') && (!r.items.H || (r.extra && r.extra.H === r.items.H)) ? 'LT → H' : p; };
+const partsLbl = r => { if (r.kind === 'oto') return (r.rank || '') + ' ' + otoPartsLbl(r.parts); const p = r.parts.join('+'); return r.kind==='lai' && r.parts.includes('H') && r.parts.includes('LT') && (!r.items.H || (r.extra && r.extra.H === r.items.H)) ? 'LT → H' : p; };
 const ITEM = { HP: 'Học phí', LT: 'Lệ phí LT', H: 'Lệ phí Hình', GPLX: 'Phí cấp thẻ GPLX', GPLX115: 'Phí cấp thẻ GPLX', DUYET: 'Phí duyệt hồ sơ' };
 /* Một học viên chỉ được nằm trong MỘT đăng ký chưa có kết quả (nạp mới hoặc thi lại) */
-function activeReg(id, exceptId){ return S.regs.find(r => r.cccd === id && !r.cancelled && r.id !== exceptId && examOutcome(r).k === 'wait'); }
+function activeReg(id, exceptId){ return S.regs.find(r => r.cccd === id && r.kind !== 'oto' && !r.cancelled && r.id !== exceptId && examOutcome(r).k === 'wait'); }
 function activeRetake(id){ return activeReg(id); }
 const regWhere = r => `${r.kind==='moi' ? 'hồ sơ nạp mới' + (r.course ? ' khóa ' + r.course : '') : 'đăng ký thi lại ' + partsLbl(r)}, đợt ${dotLabel(r.examDate)}, đăng ký ngày ${fd(r.regDate)}`;
 function blockMsg(title, html){ dialog(`<h2>${title}</h2>${html}`, () => {}, 'Đã hiểu'); }
@@ -1354,7 +1364,7 @@ window.openRetake = id => {
 const getBy = () => { if (typeof SESSION !== 'undefined' && SESSION && SESSION.user) return SESSION.user.name; try { return localStorage.getItem('soA1.by') || ''; } catch(e){ return ''; } };
 window.payDlg = id => {
   const r = S.regs.find(x=>x.id===id), t = regTotals(r), locked = usersOn(), pb = paidByItem(r);
-  const keys = r.kind === 'moi' ? ['HP','LT','H','GPLX'] : ['LT','H','GPLX115','DUYET'];
+  const keys = r.kind === 'moi' ? ['HP','LT','H','GPLX'] : r.kind === 'oto' ? ['LT','H','DT','DUYET'] : ['LT','H','GPLX115','DUYET'];
   const rows = Object.keys(r.items).filter(k => r.items[k]).map(k => `<tr><td>${ITEM[k] || k}${(r.extra||{})[k] ? ' <span class="small muted">(gồm thu thêm ' + money(r.extra[k]) + ')</span>' : ''}</td><td class="num">${money(pb.due[k] ?? r.items[k])}</td><td class="num">${money(pb.paid[k] || 0)}</td><td class="num ${(pb.due[k] ?? r.items[k]) - (pb.paid[k] || 0) > 0 ? 'r-T' : ''}">${money(Math.max(0, (pb.due[k] ?? r.items[k]) - (pb.paid[k] || 0)))}</td></tr>`).join('');
   const defItem = keys.find(k => !r.items[k]) || keys[0];
   dialog(`<h2>Thu tiền · ${esc(r.name)}</h2><p class="small">${esc(r.kind === 'moi' ? 'Nạp mới' : 'Thi lại ' + partsLbl(r))} · đợt ${fd(r.examDate)} · ĐK ${fd(r.regDate)}</p>
@@ -1421,8 +1431,9 @@ function dialog(html, onOk, okLabel){
 }
 const ORG = 'CÔNG TY CP ĐÀO TẠO VÀ DỊCH VỤ GTVT BÌNH ĐỊNH', ORG_SITE = 'CSHN';
 /* ===== PHIÊN BẢN ===== */
-const APP_VERSION = '3.17.2', APP_DATE = '09/11/2026';
+const APP_VERSION = '3.18.0', APP_DATE = '09/11/2026';
 const CHANGELOG = [
+  ['3.18.0', '26/12/2026', ['Bảng quy tắc (tab Dữ liệu): bảng giá theo ngày hiệu lực (giá áp theo ngày đăng ký, có xem trước ai bị ảnh hưởng trước khi lưu); các quy tắc cố định (mốc 25/07/2026, đợt 02/07/2026, thi tuần tự, bảo lưu, L+H cũ/sau, “A HOÀI”) khoá, không chỉnh được trong tool.', 'Chống thu trùng: mở hộp thu tiền là lấy dữ liệu mới nhất từ máy khác, báo khoản vừa thu trong 10 phút; ghi trùng số tiền phải xác nhận.', 'Nạp file kết quả: bảng kiểm tra từng kỳ (thí sinh, Đạt, Trượt, Vắng, không KQ, chênh so với lần trước) — sai thì “Huỷ lần nạp này”.', 'Lưu trữ theo năm (Bộ nhớ & dọn dẹp): chuyển trọn gói đăng ký đã xong của năm cũ ra luu_tru_NĂM.json, tra cứu và khôi phục được.', 'Chọn thư mục trống / khác trong khi tool đang có dữ liệu: hỏi rõ, so sánh số đăng ký trước khi gộp.', 'Ctrl+K tìm nhanh (học viên, mục, việc); Ctrl+Z hoàn tác 20 bước; Quầy có Dòng thời gian của học viên; Tổng quan có Kiểm tra cuối ngày.', 'Học viên đã đăng ký thi lại và đã trượt / vắng ở đợt đó: báo rõ khi tra cứu, khi đăng ký lại và ghi trên đăng ký mới (nhãn “Trượt đợt dd/mm”).', 'Thi lại ô tô: tab riêng, hạng B / C1… với thẻ quy tắc (Lý thuyết, Sa hình, Đường trường; bảng giá theo ngày hiệu lực; bảo lưu), đợt thi ô tô riêng, ghi kết quả tay, nạp file kết quả ô tô tự tách khỏi mô tô; tiền dùng chung sổ thu, chốt quỹ.', 'Bộ kiểm tra tự động bằng dữ liệu giả (tests/) chạy trước mỗi lần phát hành.']],
   ['3.17.2', '18/12/2026', ['Di chuyển / dọn / xoay vòng / quản lý sao lưu chỉ nhận đúng file do tool tạo (so_thu…, ket_qua…, nhat_ky_…, DOC_TRUOC_KHI_XOA.txt trong các thư mục sao_luu, nhat_ky, dang_mo). File, thư mục của phần mềm khác để chung thư mục: không chép, không xoá, không hiện trong danh sách.']],
   ['3.17.1', '18/12/2026', ['Di chuyển dữ liệu: bấm “Chọn thư mục mới…” là mở ngay hộp chọn thư mục (xin quyền ghi), sau đó mới xác nhận + mật khẩu; báo rõ lý do nếu trình duyệt không mở được hộp chọn. Bảng xác nhận hiện đường đi, số file, dung lượng.', 'Mọi hộp thoại: nhấn Enter trong ô nhập = bấm nút xác nhận (trước đây Enter đóng hộp thoại, thao tác bị bỏ qua).']],
   ['3.17.0', '18/12/2026', ['Tiêu đề: chip trạng thái dữ liệu (Chưa liên kết / Đang lưu… / Đã liên kết · Đã lưu giờ / LỖI LƯU), chip Cloud và chip cảnh báo; bấm mở bảng “Dữ liệu & an toàn”.', 'Đồng bộ Cloud: liên kết 1 thư mục trong Google Drive / OneDrive trên máy, tool chép bản sao (kèm bản theo ngày) ngay sau mỗi lần lưu, đọc lại kiểm tra mã.', 'Cấm xoá: xoá file sao lưu, xoá vĩnh viễn thùng rác, dọn mục cần cân nhắc, xoá toàn bộ sổ, xoá kết quả đã nạp, dọn thư mục cũ khi di chuyển → phải nhập mật khẩu bảo vệ dữ liệu; nhập sai ghi nhật ký. Thư mục ghi rõ mức bảo vệ; thêm file DOC_TRUOC_KHI_XOA.txt trong thư mục dữ liệu.', 'Di chuyển dữ liệu sang ổ / thư mục khác: chép toàn bộ, đọc lại so từng byte, khớp 100% mới chuyển, rồi mới dọn thư mục cũ; lỗi giữa chừng thì giữ nguyên thư mục cũ.', 'Cấp cứu: gói cứu hộ (tải / mở), file so_thu.json bị xoá ngoài tool thì tự ghi lại ngay và báo; thư mục bị xoá / đổi tên / ổ đầy được báo rõ lý do; thanh cấp cứu khi tool lỗi khởi động; lưu ngay khi thu nhỏ / rời cửa sổ.', 'Chọn thư mục mở thẳng tại thư mục đang dùng; lần đầu mở tool hỏi nơi lưu; cảnh báo khi chọn Tải xuống / Desktop / Tài liệu.']],
@@ -1585,6 +1596,7 @@ function renderTrash(){
 
 /* ---------------- DANH SÁCH ĐĂNG KÝ THI LẠI ---------------- */
 function examOutcome(r){
+  if (r.kind === 'oto') return otoOutcome(r);
   if (r.hold) return { k: 'hold', l: HOLD_T[r.hold.type] || 'Hoãn' };
   if (!r.examDate) return { k: 'wait', l: '' };
   const p = H.people.get(r.cccd), a = p && p.attempts.find(a => a.date === r.examDate);
@@ -1627,7 +1639,7 @@ function renderTL(){
       <td><input type="checkbox" class="tlChk" data-id="${r.id}" ${tlSel.has(r.id)?'checked':''} aria-label="Chọn"></td><td class="num">${i+1}</td>
       <td><a href="#" data-q="${r.cccd}">${esc(r.name)}</a></td><td class="mono">${esc(mask(r.cccd))}${cccdIssues(r.cccd, (H.people.get(r.cccd) || r).dob).length ? `<span class="cw-ic" title="${esc('Số CCCD có dấu hiệu sai: ' + cccdIssues(r.cccd, (H.people.get(r.cccd) || r).dob).join('; ') + ((r.cccdChecked || ccChk(r.cccd)) ? ' · đã đối chiếu CCCD gốc ' + fd((r.cccdChecked || ccChk(r.cccd)).at.slice(0, 10)) : ' · CHƯA đối chiếu'))}">⚠</span>` : ''}</td><td class="mono">${esc(typeof r.dob==='string'&&r.dob.includes('-')?fd(r.dob):r.dob||'')}</td><td class="mono">${r.phone ? `<a href="#" class="phf" data-ph="${esc(phoneKey(r.phone))}" title="Lọc những người cùng SĐT / người nhận này">${esc(r.phone)}</a>` : ''}</td>
       <td class="small" style="white-space:normal;min-width:180px">${regAddr(r) ? esc(regAddr(r)) : '<span class="muted">không có trong dữ liệu</span>'}</td>
-      <td><b>${esc(partsLbl(r))}</b>${r.items.GPLX115?' <span class="small muted">+GPLX</span>':''}${regIssues(r).length ? ` <button class="b s" style="color:var(--bad);border-color:var(--bad)" title="${esc(regIssues(r).join('; '))}" onclick="showIssues('${r.id}')">Cần kiểm tra</button>` : ''}</td><td class="mono">${ev?fd(ev.lastDate):''}</td><td class="mono">${fd(r.examDate)}</td><td class="mono">${fd(r.regDate)}</td>
+      <td><b>${esc(partsLbl(r))}</b>${r.items.GPLX115?' <span class="small muted">+GPLX</span>':''}${prevFailTag(r)}${regIssues(r).length ? ` <button class="b s" style="color:var(--bad);border-color:var(--bad)" title="${esc(regIssues(r).join('; '))}" onclick="showIssues('${r.id}')">Cần kiểm tra</button>` : ''}</td><td class="mono">${ev?fd(ev.lastDate):''}</td><td class="mono">${fd(r.examDate)}</td><td class="mono">${fd(r.regDate)}</td>
       <td class="num">${money(t.due)}</td><td class="num">${money(t.paid)}</td><td class="num ${t.left?'r-T':''}">${t.left?money(t.left):''}</td>
       <td><span class="pill p-${t.st}">${PST[t.st]}</span></td><td>${o.k==='D'||o.k==='T'||o.k==='V'?`<span class="r-${o.k}">${o.l}</span>`:`<span class="small muted">${o.l}</span>`}</td>
       <td class="small">${esc(r.note||'')}</td>
@@ -2712,6 +2724,8 @@ $('#bkImport').onchange = async e => { const f = e.target.files[0]; if (!f) retu
 /*MGMT*/
 /*KYTHI*/
 /*SAFE*/
+/*PLUS*/
+/*OTO*/
 /* ---------------- KHOÁ THAO TÁC NHẠY CẢM ---------------- */
 for (const [k, label, role] of [['delReg','Xoá đăng ký','quanly'], ['delPay','Xoá khoản thu','quanly'], ['refundDlg','Hoàn tiền / giảm phải thu','ketoan'], ['delRut','Xoá bản ghi rút hồ sơ','quanly'], ['purgeTrash','Xoá vĩnh viễn','quanly'], ['restoreTrash','Khôi phục từ thùng rác','ketoan']]) {
   const f = window[k]; window[k] = (...a) => requireRole(role, label, () => f(...a));

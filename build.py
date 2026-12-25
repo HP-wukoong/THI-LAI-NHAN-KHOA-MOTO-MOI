@@ -6,7 +6,7 @@ D = os.path.dirname(os.path.abspath(__file__))
 rd = lambda p: open(os.path.join(D, p), encoding='utf-8').read()
 s = rd('src/app.html')
 rep = {'/*SHEETJS*/': rd('vendor/xlsx.bundle.js').replace('</script', '<\\/script'),
-       '/*QRLIB*/': rd('vendor/qrcode.js').replace('</script', '<\\/script'), '/*KYTHI*/': rd('src/kythi.js'), '/*SAFE*/': rd('src/safe.js'),
+       '/*QRLIB*/': rd('vendor/qrcode.js').replace('</script', '<\\/script'), '/*KYTHI*/': rd('src/kythi.js'), '/*SAFE*/': rd('src/safe.js'), '/*PLUS*/': rd('src/plus.js'), '/*OTO*/': rd('src/oto.js'),
        '/*CORE*/': rd('src/core.js'), '/*STORE*/': rd('src/store.js'), '/*KHOA*/': rd('src/khoa.js'),
        '/*MONEY*/': rd('src/money.js'), '/*MGMT*/': rd('src/mgmt.js')}
 for k, v in rep.items():
